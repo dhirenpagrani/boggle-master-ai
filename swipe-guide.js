@@ -1,0 +1,69 @@
+'use strict';
+let pausedMove = null;
+let resumePath = [];
+function possibleMove(path) {
+  const prefix = path.map(i => board[i]).join('');
+  // A word may have several routes. Check continuation from the actual tiles.
+  for (const word of solutions.keys()) {
+    if (round.found.has(word) || !word.startsWith(prefix)) continue;
+    const route = continueFrom(word,path,board,neighbors);
+    if (route) return {word,route};
+  }
+  return null;
+}
+function checkDirection() {
+  if (!round.guided || round.finished || selection.length < 2 || possibleMove(selection)) return;
+  tick();
+  if (round.finished) return;
+  const bad = selection.at(-1);
+  const prefix = selection.slice(0,-1);
+  const alternative = possibleMove(prefix);
+  const name = selection.map(i=>board[i]).join('').toUpperCase();
+  const kept = prefix.map(i=>board[i]).join('').toUpperCase();
+  const next = alternative?.route[prefix.length];
+  const advice = next !== undefined ? 'From '+kept+', try the outlined '+board[next].toUpperCase()+'.'
+    : alternative ? 'You can submit '+kept+' here.' : 'Try starting on another tile.';
+  pausedMove = {at:Date.now(),prefix:alternative ? prefix : []};
+  grid.children[bad].classList.add('dead-end');
+  if (next !== undefined) grid.children[next].classList.add('suggested');
+  $('guidance').hidden=false;
+  $('guidanceText').textContent='Paused. '+name+' has no available new word on this path. '+advice;
+  for (const id of ['guess','clear','submit']) $(id).disabled=true;
+}
+function resetGuide() {
+  pausedMove=null; resumePath=[]; $('guidance').hidden=true;
+  for (const tile of grid.children) tile.classList.remove('dead-end','suggested');
+}
+function resumeGuide() {
+  if (!pausedMove) return;
+  const wait=Date.now()-pausedMove.at;
+  const prefix=pausedMove.prefix;
+  round.ends+=wait;
+  round.pausedMs+=wait;
+  resetGuide();
+  resumePath=prefix;
+  selection=[...prefix];
+  $('guess').value=prefix.map(i=>board[i]).join('');
+  paint(selection);
+  for (const id of ['guess','clear','submit']) $(id).disabled=false;
+  setStatus(prefix.length ? 'Continue from the last highlighted tile, or start a new swipe.' : 'Try a new swipe.');
+}
+$('resumeGuide').onclick=resumeGuide;
+
+// Intersect each sampled finger segment with inner circles around the letters.
+// Sort crossings in travel order so a fast swipe can include intermediate tiles.
+function crossedCenters(from,to,centers) {
+  const dx=to.x-from.x, dy=to.y-from.y;
+  const length=dx*dx+dy*dy;
+  if (!length) return [];
+  const hits=[];
+  for (const {x,y,r,i} of centers) {
+    const ox=from.x-x, oy=from.y-y;
+    const projection=-(ox*dx+oy*dy)/length;
+    const closest=Math.max(0,Math.min(1,projection));
+    if ((ox+closest*dx)**2+(oy+closest*dy)**2 > r*r) continue;
+    const perp=(ox*dy-oy*dx)**2/length;
+    hits.push({i,t:Math.max(0,projection-Math.sqrt(Math.max(0,r*r-perp)/length))});
+  }
+  return hits.sort((a,b)=>a.t-b.t).map(hit=>hit.i);
+}

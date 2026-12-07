@@ -82,7 +82,7 @@ function sameFormat(round, {size,duration}) {
   return (round.size ?? 4) === size && (round.duration ?? 180) === duration;
 }
 function tick() {
-  if (!round || round.finished) return;
+  if (!round || round.finished || pausedMove) return;
   const remaining = Math.max(0, Math.ceil((round.ends - Date.now()) / 1000));
   $('clock').textContent = formatTime(remaining);
   if (!remaining) finish(true);
@@ -109,7 +109,7 @@ function dueWords() {
 }
 function refreshProgress() {
   const rounds = history.rounds;
-  const complete = rounds.filter(r => r.timed && sameFormat(r,settings()));
+  const complete = rounds.filter(r => r.timed && Boolean(r.guided) === $('guided').checked && sameFormat(r,settings()));
   const best = Math.max(0, ...complete.map(r => r.count));
   const last = complete.slice(-3);
   const average = last.length ? (last.reduce((sum,r) => sum+r.count,0)/last.length).toFixed(1) : '—';
@@ -155,18 +155,21 @@ function drawBoard() {
     tile.textContent = letter === 'qu' ? 'Qu' : letter.toUpperCase();
     tile.append(document.createElement('small'));
     tile.setAttribute('aria-label', `${letter}, row ${1 + Math.floor(i / size)}, column ${1 + i % size}`);
-    tile.addEventListener('click', () => {
+    tile.addEventListener('click', event => {
+      if (pausedMove || event.pointerType === 'touch' || event.pointerType === 'pen') return;
       if (!round || (round.finished && !extraActive)) return;
       if (selection.at(-1) === i) selection.pop();
       else if (!selection.includes(i) && (!selection.length || neighbors[selection.at(-1)].includes(i))) selection.push(i);
       else return;
       $('guess').value = selection.map(n => board[n]).join('');
       paint(selection);
+      checkDirection();
     });
     return tile;
   }));
 }
 function selectTile(i) {
+  if (pausedMove) return;
   const previous = selection.at(-1);
   if (i === previous) return;
   if (!round || (round.finished && !extraActive)) return;
@@ -175,16 +178,27 @@ function selectTile(i) {
   else return;
   $('guess').value = selection.map(n => board[n]).join('');
   paint(selection);
+  checkDirection();
 }
 let swipePointer = null;
 const grid = $('grid');
+let fingerPoint, centers;
 function swipeTile(event) {
-  const tile = document.elementFromPoint(event.clientX,event.clientY)?.closest('.tile');
-  if (tile?.parentElement === grid) selectTile(Number(tile.dataset.index));
+  if (pausedMove) return;
+  const to={x:event.clientX,y:event.clientY};
+  for (const i of crossedCenters(fingerPoint,to,centers)) selectTile(i);
+  fingerPoint=to;
 }
 grid.addEventListener('pointerdown', event => {
   if (event.pointerType === 'mouse' || swipePointer !== null || !round || (round.finished && !extraActive)) return;
-  if (!event.target.closest('.tile')) return;
+  const first = event.target.closest('.tile');
+  if (!first || pausedMove) return;
+  const index=Number(first.dataset.index);
+  fingerPoint={x:event.clientX,y:event.clientY};
+  centers=Array.from(grid.children,(tile,i)=>{
+    const rect=tile.getBoundingClientRect();
+    return {i,x:rect.left+rect.width/2,y:rect.top+rect.height/2,r:Math.min(rect.width,rect.height)*0.37};
+  });
   event.preventDefault();
   swipePointer = event.pointerId;
   clearTimeout(replayTimer);
@@ -194,8 +208,12 @@ grid.addEventListener('pointerdown', event => {
     $('guess').value = selection.map(i => board[i]).join('');
     paint(selection);
   }
+  if (resumePath.length && index===resumePath.at(-1)) {
+    selection=[...resumePath]; $('guess').value=selection.map(i=>board[i]).join(''); paint(selection);
+  }
+  resumePath=[];
   grid.setPointerCapture(event.pointerId);
-  swipeTile(event);
+  selectTile(index);
 });
 grid.addEventListener('pointermove', event => {
   if (event.pointerId !== swipePointer) return;
@@ -205,6 +223,7 @@ grid.addEventListener('pointerup', event => {
   if (event.pointerId !== swipePointer) return;
   swipeTile(event);
   swipePointer = null;
+  if (pausedMove) return;
   const practicing = extraActive;
   submit(event);
   if (!practicing) clear();
@@ -212,18 +231,18 @@ grid.addEventListener('pointerup', event => {
 function cancelSwipe(event) {
   if (event.pointerId !== swipePointer) return;
   swipePointer = null;
-  clear();
+  if (!pausedMove) clear();
 }
 grid.addEventListener('pointercancel',cancelSwipe);
 grid.addEventListener('lostpointercapture',cancelSwipe);
 function controls(active) {
   for (const id of ['finish','guess','submit','clear']) $(id).disabled = !active;
-  for (const id of ['size','duration']) $(id).disabled = active;
+  for (const id of ['size','duration','guided']) $(id).disabled = active;
   $('start').disabled = active;
   $('drill').disabled = active || (!dueWords().length && !extensionReady());
 }
 function start(drill) {
-  stopSecondLook(); $('lessonBox').hidden=true; $('start').hidden=false;
+  resetGuide(); stopSecondLook(); $('lessonBox').hidden=true; $('start').hidden=false;
   const {size,duration} = settings();
   const recentMisses = new Set(history.rounds.filter(r => r.timed).slice(-5).flatMap(r => r.extensions?.missed || []));
   const skillDrill = drill && extensionReady();
@@ -242,7 +261,7 @@ function start(drill) {
     solutions = solve(board,trie,neighbors);
     if (solutions.size >= minimumWords) break;
   }
-  round = {target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), finished:false};
+  round = {guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), finished:false};
   selection = []; missed = []; visible = 0; replay = '';
   $('trace').querySelector('polyline').removeAttribute('points');
   $('found').replaceChildren(); $('misses').replaceChildren(); $('more').hidden = true;
@@ -256,6 +275,7 @@ function start(drill) {
 function clear() { selection = []; $('guess').value = ''; paint(); }
 function submit(event) {
   event.preventDefault();
+  if (pausedMove) return;
   tick();
   if (round?.finished && extraActive) return submitExtra($('guess').value.trim().toLowerCase());
   if (!round || round.finished) return;
@@ -264,7 +284,7 @@ function submit(event) {
   if (round.found.has(word)) { setStatus(`Already found ${word.toUpperCase()}.`); clear(); return; }
   if (!solutions.has(word)) { setStatus('Use at least three letters from connected tiles and try a word in the practice dictionary.'); return; }
   round.found.add(word);
-  round.submissions.push({word, elapsedMs:Date.now()-round.startedAt,
+  round.submissions.push({word, elapsedMs:Date.now()-round.startedAt-round.pausedMs,
     path:selection.length && selection.map(i => board[i]).join('') === word ? [...selection] : solutions.get(word),
     input:selection.length ? 'tiles' : 'typed'});
   const tag = document.createElement('span');
@@ -301,6 +321,7 @@ function renderMisses() {
 }
 function finish(timed) {
   if (!round || round.finished) return;
+  resetGuide();
   round.finished = true;
   const now = Date.now();
   const extensions = extensionStats(solutions,round.found);
@@ -316,7 +337,7 @@ function finish(timed) {
     });
   }
   history.sessions = [...(history.sessions || []), {board:[...board], startedAt:round.startedAt,
-    endedAt:now, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, extensions, transferred:[...transferred]}].slice(-100);
+    endedAt:now, guided:round.guided, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, extensions, transferred:[...transferred]}].slice(-100);
   missed = [...solutions.keys()].filter(word => !round.found.has(word)).sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
   for (const word of round.found) {
     if (history.words[word]) {
@@ -327,7 +348,7 @@ function finish(timed) {
   if (round.target) {
     if (!round.found.has(round.target) && history.words[round.target]) history.words[round.target].last = now;
   } else {
-    history.rounds.push({count:round.found.size,timed,extensions,size:round.size,duration:round.duration});
+    history.rounds.push({count:round.found.size,timed,extensions,guided:round.guided,size:round.size,duration:round.duration});
     history.rounds = history.rounds.slice(-100);
     if (timed || round.found.size > 0) {
       const candidates = missed.filter(word => familiarity(word) && (history.words[word]?.hits ?? 0) < 2);
@@ -354,14 +375,14 @@ $('guess').addEventListener('input', () => { selection = []; paint(); });
 $('form').addEventListener('submit', submit);
 function applySettings() {
   const {size,duration} = settings();
-  try { localStorage.setItem(storageKey + '-settings',JSON.stringify({size,duration})); } catch {}
+  try { localStorage.setItem(storageKey + '-settings',JSON.stringify({size,duration,guided:$('guided').checked})); } catch {}
   refreshProgress();
   if (round) return;
   board = makeBoard('',size);
   $('clock').textContent = formatTime(duration);
   drawBoard();
 }
-for (const id of ['size','duration']) $(id).addEventListener('change',applySettings);
+for (const id of ['size','duration','guided']) $(id).addEventListener('change',applySettings);
 async function unpack(data) {
   const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -376,6 +397,7 @@ async function init() {
   trie = makeTrie(new Set([...words,...common,...extensionFamilies.flat()]));
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey + '-settings'));
+    if (typeof saved?.guided === 'boolean') $('guided').checked=saved.guided;
     if ([3,4,5].includes(saved?.size)) $('size').value = saved.size;
     if ([60,120,180].includes(saved?.duration)) $('duration').value = saved.duration;
   } catch {}
@@ -383,4 +405,3 @@ async function init() {
   setStatus('Start a timed round to get your baseline.');
 }
 window.addEventListener('resize',() => paint(replay ? solutions.get(replay) : selection));
-init().catch(() => setStatus('The dictionary could not load. Try an up-to-date Safari, Chrome, or Firefox.'));
