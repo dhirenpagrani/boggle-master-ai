@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boggle Master AI · Word Coach</title>
+<style>
+:root{font:16px system-ui,sans-serif;color:#edf5f4;background:#101b23;--muted:#a9bfca;--mint:#9cf2cd;--panel:#172a36}
+*{box-sizing:border-box}body{margin:0}main{max-width:990px;margin:auto;padding:clamp(20px,5vw,54px)}
+header{margin-bottom:28px}h1{font-size:clamp(2rem,5vw,3.4rem);letter-spacing:-.065em;margin:0}h2{margin:0 0 12px;font-size:1.15rem}p{color:var(--muted);line-height:1.5;margin:8px 0 16px}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}.panel{background:var(--panel);border:1px solid #2b4656;border-radius:20px;padding:clamp(14px,3vw,24px);min-width:0}
+.toolbar,.stats,form,#found{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stats{justify-content:space-between;margin:0 0 14px;color:var(--muted)}strong{color:var(--mint);font-variant-numeric:tabular-nums}
+button,input{font:inherit;border:1px solid #456275;border-radius:10px;padding:9px 12px;color:inherit;background:#203c4c}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+.primary{background:var(--mint);color:#102b27;border-color:transparent;font-weight:700}.grid{touch-action:none;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(4,1fr);gap:7px;max-width:365px;margin:16px auto}.tile{aspect-ratio:1;position:relative;padding:0;font-size:clamp(1.25rem,4vw,2rem);font-weight:750;background:#244553}.tile.active{background:var(--mint);color:#102b27}.tile small{position:absolute;font-size:.68rem;right:8px;top:5px}
+form{flex-wrap:nowrap}input{flex:1;min-width:0;background:#12222e}#status{min-height:1.5em;margin:10px 0}.tag{background:#243f4c;border-radius:6px;padding:4px 8px;font-size:.9rem}#misses{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}#misses button[aria-pressed=true]{background:var(--mint);color:#102b27}hr{border:0;border-top:1px solid #34505e;margin:20px 0}[hidden]{display:none!important}@media(max-width:680px){.layout{grid-template-columns:1fr}}
+</style>
+<main>
+<header><h1>Boggle Master AI</h1><p>Play a three-minute round, replay the words you missed, then find them on fresh boards.</p></header>
+<div class="layout">
+<section class="panel" aria-label="Round">
+<div class="stats"><span id="mode">Practice board</span><strong id="clock">3:00</strong></div>
+<div class="toolbar"><button id="start" class="primary" disabled>Start round</button><button id="drill" disabled>Start targeted drill</button><button id="finish" disabled>Finish</button></div>
+<div id="grid" class="grid" aria-label="Letter board"></div>
+<form id="form"><input id="guess" aria-label="Word" placeholder="Swipe or type a word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button></form>
+<p id="status" role="status">Loading dictionary…</p>
+<div id="found" aria-label="Words found"></div>
+</section>
+<aside class="panel">
+<h2>Your progress</h2>
+<p id="progress"></p><p id="queue"></p>
+<hr>
+<h2 id="reviewTitle">After the round</h2>
+<p id="review">Tap a missed word after a round to see its path on the board. The coach uses missed words to build your next targeted drill.</p>
+<div id="misses"></div><button id="more" hidden>Show more words</button>
+</aside>
+</div>
+</main>
+<script src="words.js"></script>
+<script src="coach.js"></script>
+</html>
