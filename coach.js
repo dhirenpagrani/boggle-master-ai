@@ -156,7 +156,7 @@ function drawBoard() {
     tile.append(document.createElement('small'));
     tile.setAttribute('aria-label', `${letter}, row ${1 + Math.floor(i / size)}, column ${1 + i % size}`);
     tile.addEventListener('click', () => {
-      if (!round || round.finished) return;
+      if (!round || (round.finished && !currentLesson())) return;
       if (selection.at(-1) === i) selection.pop();
       else if (!selection.includes(i) && (!selection.length || neighbors[selection.at(-1)].includes(i))) selection.push(i);
       else return;
@@ -169,7 +169,7 @@ function drawBoard() {
 function selectTile(i) {
   const previous = selection.at(-1);
   if (i === previous) return;
-  if (!round || round.finished) return;
+  if (!round || (round.finished && !currentLesson())) return;
   if (selection.length > 1 && selection.at(-2) === i) selection.pop();
   else if (!selection.includes(i) && (previous === undefined || neighbors[previous].includes(i))) selection.push(i);
   else return;
@@ -183,7 +183,7 @@ function swipeTile(event) {
   if (tile?.parentElement === grid) selectTile(Number(tile.dataset.index));
 }
 grid.addEventListener('pointerdown', event => {
-  if (event.pointerType === 'mouse' || swipePointer !== null || !round || round.finished) return;
+  if (event.pointerType === 'mouse' || swipePointer !== null || !round || (round.finished && !currentLesson())) return;
   if (!event.target.closest('.tile')) return;
   event.preventDefault();
   swipePointer = event.pointerId;
@@ -199,8 +199,9 @@ grid.addEventListener('pointerup', event => {
   if (event.pointerId !== swipePointer) return;
   swipeTile(event);
   swipePointer = null;
+  const practicing = Boolean(currentLesson());
   submit(event);
-  clear();
+  if (!practicing) clear();
 });
 function cancelSwipe(event) {
   if (event.pointerId !== swipePointer) return;
@@ -216,6 +217,7 @@ function controls(active) {
   $('drill').disabled = active || (!dueWords().length && !extensionReady());
 }
 function start(drill) {
+  lessons=[]; lessonIndex=-1; $('lessonBox').hidden=true;
   const {size,duration} = settings();
   const recentMisses = new Set(history.rounds.filter(r => r.timed).slice(-5).flatMap(r => r.extensions?.missed || []));
   const skillDrill = drill && extensionReady();
@@ -249,6 +251,7 @@ function clear() { selection = []; $('guess').value = ''; paint(); }
 function submit(event) {
   event.preventDefault();
   tick();
+  if (round?.finished && currentLesson()) return tryLesson(selection.map(i=>board[i]).join(''));
   if (!round || round.finished) return;
   const word = $('guess').value.trim().toLowerCase();
   if (!word) return;
@@ -295,8 +298,19 @@ function finish(timed) {
   round.finished = true;
   const now = Date.now();
   const extensions = extensionStats(solutions,round.found);
+  const practiced = new Set((history.sessions || []).flatMap(s => (s.lessons || []).map(l => l.kind)));
+  const transferred = new Set();
+  if (!round.target && practiced.size) {
+    round.submissions.forEach((entry,i) => {
+      for (const base of round.submissions.slice(0,i)) {
+        if (base.input !== 'tiles' || entry.input !== 'tiles') continue;
+        const move = classifyMove(base,entry.word,entry.path,board,neighbors);
+        if (move && practiced.has(move.kind) && move.cue.every((tile,j)=>entry.path[j]===tile)) transferred.add(move.kind);
+      }
+    });
+  }
   history.sessions = [...(history.sessions || []), {board:[...board], startedAt:round.startedAt,
-    endedAt:now, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, extensions}].slice(-100);
+    endedAt:now, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, extensions, transferred:[...transferred]}].slice(-100);
   missed = [...solutions.keys()].filter(word => !round.found.has(word)).sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
   for (const word of round.found) {
     if (history.words[word]) {
@@ -328,7 +342,8 @@ function finish(timed) {
     missed = [...new Set([...extensions.missed,...missed])];
     $('review').textContent = 'Try going one or two tiles farther. The first review words extend words you found.';
   }
-  visible = 12; renderMisses();
+  if (transferred.size) $('review').textContent += ' Moves used unaided on this board: '+[...transferred].map(k=>lessonNames[k]).join(', ')+'.';
+  visible = 12; renderMisses(); prepareLessons();
   setStatus(timed ? 'Time’s up. Review the board.' : 'Round finished. Review the board.');
 }
 $('start').onclick = () => start(false);
