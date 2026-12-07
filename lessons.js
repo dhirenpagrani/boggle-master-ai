@@ -22,86 +22,97 @@ function classifyMove(base, word, canonical, letters, adjacent) {
   const path = continueFrom(word,prefix,letters,adjacent);
   if (path) return {kind:'branch',path,cue:prefix};
 }
-let lessons = [], lessonIndex = -1, lessonHints = 0, repeatWord = false;
-function currentLesson() { return lessons[lessonIndex]; }
-function prepareLessons() {
-  const seenKinds = new Set(), seenWords = new Set();
-  const options = [];
-  for (const word of missed.filter(w => familiarity(w))) {
+let extraActive = false, clue, clueLevel = 0, replayTimer;
+function stopSecondLook() {
+  clearTimeout(replayTimer);
+  extraActive = false;
+  clue = null;
+  clueLevel = 0;
+}
+function saveSecondLook() {
+  try { localStorage.setItem(storageKey,JSON.stringify(history)); }
+  catch { storageAvailable=false; }
+}
+function sessionRecord() { return history.sessions.at(-1); }
+function prepareSecondLook() {
+  stopSecondLook();
+  const session = sessionRecord();
+  session.extraFinds = [];
+  $('lessonBox').hidden=false;
+  $('start').hidden=true;
+  $('practice').hidden=!missed.length;
+  $('practice').textContent='Find one more';
+  $('hint').hidden=true;
+  $('lessonPrompt').textContent=round.found.size+' words in the round.';
+}
+function bestClue() {
+  let best, highest = -Infinity;
+  const already = new Set(sessionRecord().extraFinds.map(e=>e.word));
+  for (const word of missed) {
+    if (!familiarity(word) || already.has(word)) continue;
     for (const base of round.submissions) {
+      if (base.input !== 'tiles') continue;
       const move = classifyMove(base,word,solutions.get(word),board,neighbors);
-      if (move) options.push({...move,word,base:base.word});
+      if (!move) continue;
+      const score = familiarity(word)*4 + (move.kind==='ending'?5:0) - (move.path.length-move.cue.length);
+      if (score > highest) {highest=score;best={...move,word,base};}
     }
   }
-  const practiceCounts = {};
-  for (const session of history.sessions || []) {
-    for (const entry of session.lessons || []) {
-      if (entry.outcome !== 'independent') practiceCounts[entry.kind] = (practiceCounts[entry.kind] || 0) + 1;
-    }
-  }
-  const quality = m => priority(m.word) - (m.path.length-m.cue.length);
-  options.sort((a,b) => quality(b)-quality(a));
-  lessons = [];
-  while (lessons.length < 3) {
-    const candidates = options.filter(m => !seenWords.has(m.word) && !seenKinds.has(m.kind));
-    if (lessons.length) candidates.sort((a,b) => (practiceCounts[b.kind] || 0)-(practiceCounts[a.kind] || 0));
-    const next = candidates.find(m => lessons.length === 0 && m.kind === 'ending') || candidates[0];
-    if (!next) break;
-    lessons.push(next); seenWords.add(next.word); seenKinds.add(next.kind);
-  }
-  lessonIndex = -1;
-  $('lessonBox').hidden = !lessons.length;
-  $('practice').hidden = false;
-  $('practice').textContent = 'Practice '+lessons.length+' '+(lessons.length===1?'miss':'misses');
-  $('lessonPrompt').textContent = '';
-  $('hint').hidden = true;
+  return best;
 }
-function showLesson() {
-  clear(); replay = '';
-  lessonIndex++;
-  lessonHints = 0; repeatWord = false;
-  const m = currentLesson();
-  $('practice').hidden = true;
-  $('hint').hidden = !m;
-  $('submit').disabled = !m;
-  $('clear').disabled = !m;
-  if (!m) {
-    $('lessonPrompt').textContent = 'Review complete. Start a fresh round to try these moves again.';
-    return;
-  }
-  const directions = {
-    ending:'Follow the highlighted path and extend '+m.base.toUpperCase()+'.',
-    route:'Extend '+m.base.toUpperCase()+' using a different route from the marked tile.',
-    branch:'Follow the two marked tiles from '+m.base.toUpperCase()+' and branch into another word.'
-  };
-  $('lessonPrompt').textContent = (lessonIndex+1)+'/'+lessons.length+' · '+lessonNames[m.kind]+'. '+directions[m.kind]+' Trace the full '+m.word.length+'-letter word.';
-  $('hint').textContent='Hint'; paint(m.cue);
+function beginSecondLook() {
+  stopSecondLook(); clear(); replay='';
+  extraActive=true;
+  clue=bestClue();
+  const session=sessionRecord();
+  session.extraAttempts=(session.extraAttempts || 0)+1;
+  saveSecondLook();
+  $('mode').textContent='Untimed practice';
+  $('clock').textContent='∞';
+  $('practice').hidden=true;
+  $('hint').hidden=!clue;
+  $('hint').textContent='Give me a clue';
+  for (const id of ['guess','submit','clear']) $(id).disabled=false;
+  $('lessonPrompt').textContent='Find any new word on this board.';
+  setStatus('');
 }
-function hintLesson() {
-  const m = currentLesson(); if (!m) return;
-  clear(); lessonHints++;
-  if (lessonHints === 1) {
-    paint(m.path.slice(0,m.cue.length+1));
-    $('hint').textContent='Show path';
+function showClue() {
+  if (!clue || !extraActive) return;
+  clearTimeout(replayTimer); clear(); clueLevel++;
+  const base=clue.base.word.toUpperCase();
+  if (clueLevel===1) {
+    const messages={ending:'You found '+base+'. Can you extend that path?',route:'You found '+base+'. Try a different route to extend it.',branch:'You found '+base+'. Keep the first two tiles and change the ending.'};
+    $('lessonPrompt').textContent=messages[clue.kind];
+    paint(clue.base.path);
+    replayTimer=setTimeout(()=>{if (!selection.length) paint(clue.cue);},650);
+    $('hint').textContent='Show next tile';
   } else {
-    paint(m.path); $('hint').hidden=true;
-    $('lessonPrompt').textContent='Follow the numbered tiles for '+m.word.toUpperCase()+', then try it from memory.';
+    paint(clue.path.slice(0,clue.cue.length+1)); $('hint').hidden=true;
   }
 }
-function tryLesson(word) {
-  const m=currentLesson();
-  const fits = word === m.word && (repeatWord || m.cue.every((v,i)=>selection[i]===v));
-  if (!fits) {setStatus('Try another path. Use Hint for the next tile.');clear();return;}
-  clear();
-  if (!repeatWord) {
-    repeatWord=true; $('hint').hidden=true;
-    $('lessonPrompt').textContent='Now trace '+word.toUpperCase()+' again from memory.';
-    setStatus('Correct. The highlighted path is cleared.');return;
+function submitExtra(word) {
+  if (!word) return;
+  const session=sessionRecord();
+  if (round.found.has(word) || session.extraFinds.some(e=>e.word===word)) {
+    clear();setStatus('Already found. Try another word.');return;
   }
-  const session=history.sessions.at(-1);
-  (session.lessons ||= []).push({kind:m.kind,word,base:m.base,outcome:['independent','hinted','replayed'][Math.min(2,lessonHints)]});
-  try {localStorage.setItem(storageKey,JSON.stringify(history));} catch {storageAvailable=false;}
-  setStatus('Completed '+word.toUpperCase()+'.');showLesson();
+  if (!solutions.has(word)) {clear();setStatus('Try another word using neighboring tiles.');return;}
+  const path=selection.length ? [...selection] : solutions.get(word);
+  const example=round.submissions.filter(e=>e.input==='tiles').map(base=>({
+    base,move:classifyMove(base,word,path,board,neighbors)
+  })).find(({move})=>move && move.cue.every((tile,i)=>tile===path[i]));
+  session.extraFinds.push({word,path,afterClue:clueLevel>0,clueLevel});
+  if (example) (session.lessons ||= []).push({base:example.base.word,word,kind:example.move.kind,outcome:clueLevel?'hinted':'independent'});
+  saveSecondLook();stopSecondLook();clear();
+  for (const id of ['guess','submit','clear']) $(id).disabled=true;
+  $('hint').hidden=true;$('practice').textContent='Try another';
+  $('practice').hidden=session.extraFinds.length>=missed.length;
+  const shown=word.toUpperCase();
+  $('lessonPrompt').textContent=example ? example.base.word.toUpperCase()+' → '+shown+' · '+lessonNames[example.move.kind] : 'You found '+shown+'.';
+  if (example) {paint(example.base.path);replayTimer=setTimeout(()=>paint(path),650);} else paint(path);
+  const guided=session.extraFinds.filter(e=>e.afterClue).length;
+  setStatus(round.found.size+' during the round · '+(session.extraFinds.length-guided)+' with extra time · '+guided+' after a clue');
 }
-$('practice').onclick=showLesson;
-$('hint').onclick=hintLesson;
+$('practice').onclick=beginSecondLook;
+$('hint').onclick=showClue;
+$('nextRound').onclick=()=>start(false);

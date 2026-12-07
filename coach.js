@@ -156,7 +156,7 @@ function drawBoard() {
     tile.append(document.createElement('small'));
     tile.setAttribute('aria-label', `${letter}, row ${1 + Math.floor(i / size)}, column ${1 + i % size}`);
     tile.addEventListener('click', () => {
-      if (!round || (round.finished && !currentLesson())) return;
+      if (!round || (round.finished && !extraActive)) return;
       if (selection.at(-1) === i) selection.pop();
       else if (!selection.includes(i) && (!selection.length || neighbors[selection.at(-1)].includes(i))) selection.push(i);
       else return;
@@ -169,7 +169,7 @@ function drawBoard() {
 function selectTile(i) {
   const previous = selection.at(-1);
   if (i === previous) return;
-  if (!round || (round.finished && !currentLesson())) return;
+  if (!round || (round.finished && !extraActive)) return;
   if (selection.length > 1 && selection.at(-2) === i) selection.pop();
   else if (!selection.includes(i) && (previous === undefined || neighbors[previous].includes(i))) selection.push(i);
   else return;
@@ -183,11 +183,17 @@ function swipeTile(event) {
   if (tile?.parentElement === grid) selectTile(Number(tile.dataset.index));
 }
 grid.addEventListener('pointerdown', event => {
-  if (event.pointerType === 'mouse' || swipePointer !== null || !round || (round.finished && !currentLesson())) return;
+  if (event.pointerType === 'mouse' || swipePointer !== null || !round || (round.finished && !extraActive)) return;
   if (!event.target.closest('.tile')) return;
   event.preventDefault();
   swipePointer = event.pointerId;
+  clearTimeout(replayTimer);
   clear();
+  if (extraActive && clueLevel && Number(event.target.closest('.tile').dataset.index) === clue.cue.at(-1)) {
+    selection = [...clue.cue];
+    $('guess').value = selection.map(i => board[i]).join('');
+    paint(selection);
+  }
   grid.setPointerCapture(event.pointerId);
   swipeTile(event);
 });
@@ -199,7 +205,7 @@ grid.addEventListener('pointerup', event => {
   if (event.pointerId !== swipePointer) return;
   swipeTile(event);
   swipePointer = null;
-  const practicing = Boolean(currentLesson());
+  const practicing = extraActive;
   submit(event);
   if (!practicing) clear();
 });
@@ -217,7 +223,7 @@ function controls(active) {
   $('drill').disabled = active || (!dueWords().length && !extensionReady());
 }
 function start(drill) {
-  lessons=[]; lessonIndex=-1; $('lessonBox').hidden=true;
+  stopSecondLook(); $('lessonBox').hidden=true; $('start').hidden=false;
   const {size,duration} = settings();
   const recentMisses = new Set(history.rounds.filter(r => r.timed).slice(-5).flatMap(r => r.extensions?.missed || []));
   const skillDrill = drill && extensionReady();
@@ -251,7 +257,7 @@ function clear() { selection = []; $('guess').value = ''; paint(); }
 function submit(event) {
   event.preventDefault();
   tick();
-  if (round?.finished && currentLesson()) return tryLesson(selection.map(i=>board[i]).join(''));
+  if (round?.finished && extraActive) return submitExtra($('guess').value.trim().toLowerCase());
   if (!round || round.finished) return;
   const word = $('guess').value.trim().toLowerCase();
   if (!word) return;
@@ -334,16 +340,9 @@ function finish(timed) {
   try { localStorage.setItem(storageKey,JSON.stringify(history)); } catch { storageAvailable = false; }
   refreshProgress(); controls(false); clear();
   $('reviewTitle').textContent = `${round.found.size} found · ${missed.length} missed`;
-  const tip = patterns.map(([name,pattern]) => [name, missed.slice(0,12).filter(w => pattern.test(w)).length])
-    .sort((a,b) => b[1]-a[1])[0];
-  $('review').textContent = round.target ? `Review word: ${round.target.toUpperCase()}. ${round.found.has(round.target) ? 'You found it.' : 'It will come back in a later drill.'}` :
-    (tip[1] ? `Practice focus: ${tip[0].toLowerCase()}. Tap a word to see its path.` : 'Tap a word to see its path.');
-  if (!round.target && extensions.missed.length) {
-    missed = [...new Set([...extensions.missed,...missed])];
-    $('review').textContent = 'Try going one or two tiles farther. The first review words extend words you found.';
-  }
+  $('review').textContent = '';
   if (transferred.size) $('review').textContent += ' Moves used unaided on this board: '+[...transferred].map(k=>lessonNames[k]).join(', ')+'.';
-  visible = 12; renderMisses(); prepareLessons();
+  prepareSecondLook();
   setStatus(timed ? 'Time’s up. Review the board.' : 'Round finished. Review the board.');
 }
 $('start').onclick = () => start(false);
