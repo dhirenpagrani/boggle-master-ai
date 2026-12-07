@@ -69,6 +69,7 @@ const extensionFamilies = [
   ['wash','washes','washed','washer'], ['jump','jumps','jumped','jumper'],
   ['sail','sails','sailed','sailor'], ['print','prints','printed','printer']
 ];
+let familiar = new Set();
 let trie, board, solutions, round, neighbors, selection = [], missed = [], visible = 0, replay = '';
 const interval = setInterval(tick, 250);
 function settings() {
@@ -104,7 +105,7 @@ function extensionReady() {
 }
 function dueWords() {
   return Object.keys(history.words).filter(w => history.words[w].hits < 2)
-    .sort((a,b) => history.words[a].last - history.words[b].last || history.words[b].misses - history.words[a].misses);
+    .sort((a,b) => familiarity(b) - familiarity(a) || history.words[a].last - history.words[b].last);
 }
 function refreshProgress() {
   const rounds = history.rounds;
@@ -123,12 +124,25 @@ function refreshProgress() {
   const mastered = Object.values(history.words).filter(w => w.hits >= 2).length;
   $('queue').textContent = `${due} words to revisit · ${mastered} relearned` + (storageAvailable ? ' · Saved on this browser' : ' · Progress available for this session');
 }
+function animateFeedback(element, frames, duration, delay = 0) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (typeof globalThis.Motion?.animate === 'function') {
+    globalThis.Motion.animate(element, frames, {duration:duration / 1000, delay:delay / 1000});
+    return;
+  }
+  element.animate?.(frames,{duration,delay,easing:'ease-out'});
+}
 function paint(path = []) {
   [...$('grid').children].forEach((tile,i) => {
     const position = path.indexOf(i);
     tile.classList.toggle('active', position >= 0);
     tile.querySelector('small').textContent = position >= 0 ? position + 1 : '';
   });
+  const tiles = $('grid').children;
+  $('trace').querySelector('polyline').setAttribute('points',path.map(i => {
+    const tile = tiles[i];
+    return [tile.offsetLeft + tile.offsetWidth / 2,tile.offsetTop + tile.offsetHeight / 2].join(',');
+  }).join(' '));
 }
 function drawBoard() {
   const size = Math.sqrt(board.length);
@@ -222,6 +236,7 @@ function start(drill) {
   }
   round = {target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), finished:false};
   selection = []; missed = []; visible = 0; replay = '';
+  $('trace').querySelector('polyline').removeAttribute('points');
   $('found').replaceChildren(); $('misses').replaceChildren(); $('more').hidden = true;
   $('mode').textContent = drill ? 'Targeted drill' : 'Timed round';
   $('reviewTitle').textContent = drill ? 'Your drill' : 'Round in progress';
@@ -246,19 +261,28 @@ function submit(event) {
   const tag = document.createElement('span');
   tag.className = 'tag'; tag.textContent = word;
   $('found').prepend(tag);
+  animateFeedback(tag,{opacity:[.45,1],transform:['translateY(5px)','translateY(0)']},190);
   clear();
   setStatus(`${round.found.size} found${word === round.target ? ' · Review word found!' : ''}`);
 }
+function familiarity(word) {
+  if (common.has(word) || (word.endsWith('s') && common.has(word.slice(0,-1)))) return 2;
+  return familiar.has(word) ? 1 : 0;
+}
 function priority(word) {
-  const familiar = common.has(word) || (word.endsWith('s') && common.has(word.slice(0,-1)));
-  return (familiar ? 30 : 0) + (patterns.some(([,pattern]) => pattern.test(word)) ? 3 : 0) - Math.abs(word.length - 4);
+  return familiarity(word) * 15 + (patterns.some(([,pattern]) => pattern.test(word)) ? 3 : 0) - Math.abs(word.length - 4);
 }
 function renderMisses() {
   $('misses').replaceChildren(...missed.slice(0,visible).map(word => {
     const button = document.createElement('button'); button.textContent = word;
     button.setAttribute('aria-pressed', String(word === replay));
+    if (!familiarity(word)) button.title = 'Extended dictionary';
     button.addEventListener('click', () => {
-      replay = word; paint(solutions.get(word));
+      replay = word;
+      const path = solutions.get(word);
+      paint(path);
+      path.forEach((i, step) => animateFeedback($('grid').children[i],
+        {transform:['scale(1)','scale(1.08)','scale(1)']},230,step * 70));
       for (const item of $('misses').children) item.setAttribute('aria-pressed', String(item === button));
       setStatus(`Replay: ${word.toUpperCase()}. Follow the numbered tiles.`);
     });
@@ -286,7 +310,7 @@ function finish(timed) {
     history.rounds.push({count:round.found.size,timed,extensions,size:round.size,duration:round.duration});
     history.rounds = history.rounds.slice(-100);
     if (timed || round.found.size > 0) {
-      const candidates = missed.filter(word => (history.words[word]?.hits ?? 0) < 2);
+      const candidates = missed.filter(word => familiarity(word) && (history.words[word]?.hits ?? 0) < 2);
       const slots = Math.max(0, Math.min(5, 30 - dueWords().length));
       for (const word of candidates.filter(word => !history.words[word]).slice(0,slots)) {
         history.words[word] = {hits:0,misses:1,last:now};
@@ -324,10 +348,17 @@ function applySettings() {
   drawBoard();
 }
 for (const id of ['size','duration']) $(id).addEventListener('change',applySettings);
-async function init() {
-  const bytes = Uint8Array.from(atob(WORD_DATA), char => char.charCodeAt(0));
+async function unpack(data) {
+  const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const words = (await new Response(stream).text()).split(' ');
+  return (await new Response(stream).text()).split(' ');
+}
+async function init() {
+  const [words, familiarWords] = await Promise.all([
+    unpack(WORD_DATA),
+    typeof FAMILIAR_DATA === 'undefined' ? [] : unpack(FAMILIAR_DATA).catch(() => [])
+  ]);
+  familiar = new Set(familiarWords);
   trie = makeTrie(new Set([...words,...common,...extensionFamilies.flat()]));
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey + '-settings'));
@@ -337,4 +368,5 @@ async function init() {
   applySettings(); controls(false);
   setStatus('Start a timed round to get your baseline.');
 }
+window.addEventListener('resize',() => paint(replay ? solutions.get(replay) : selection));
 init().catch(() => setStatus('The dictionary could not load. Try an up-to-date Safari, Chrome, or Firefox.'));
