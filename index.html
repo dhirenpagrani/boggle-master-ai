@@ -10,14 +10,19 @@ header{margin-bottom:28px}h1{font-size:clamp(2rem,5vw,3.4rem);letter-spacing:-.0
 .layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}.panel{background:var(--panel);border:1px solid #2b4656;border-radius:20px;padding:clamp(14px,3vw,24px);min-width:0}
 .toolbar,.stats,form,#found{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stats{justify-content:space-between;margin:0 0 14px;color:var(--muted)}strong{color:var(--mint);font-variant-numeric:tabular-nums}
 button,input{font:inherit;border:1px solid #456275;border-radius:10px;padding:9px 12px;color:inherit;background:#203c4c}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
-.primary{background:var(--mint);color:#102b27;border-color:transparent;font-weight:700}.grid{touch-action:none;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(4,1fr);gap:7px;max-width:365px;margin:16px auto}.tile{aspect-ratio:1;position:relative;padding:0;font-size:clamp(1.25rem,4vw,2rem);font-weight:750;background:#244553}.tile.active{background:var(--mint);color:#102b27}.tile small{position:absolute;font-size:.68rem;right:8px;top:5px}
+.primary{background:var(--mint);color:#102b27;border-color:transparent;font-weight:700}.grid{touch-action:none;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(var(--size,4),minmax(0,1fr));gap:7px;max-width:365px;margin:16px auto}.tile{aspect-ratio:1;position:relative;padding:0;font-size:clamp(1.25rem,4vw,2rem);font-weight:750;background:#244553}.tile.active{background:var(--mint);color:#102b27}.tile small{position:absolute;font-size:.68rem;right:8px;top:5px}
 form{flex-wrap:nowrap}input{flex:1;min-width:0;background:#12222e}#status{min-height:1.5em;margin:10px 0}.tag{background:#243f4c;border-radius:6px;padding:4px 8px;font-size:.9rem}#misses{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}#misses button[aria-pressed=true]{background:var(--mint);color:#102b27}hr{border:0;border-top:1px solid #34505e;margin:20px 0}[hidden]{display:none!important}@media(max-width:680px){.layout{grid-template-columns:1fr}}
+.settings{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px}.settings label{display:flex;gap:8px;align-items:center;color:var(--muted)}select{font:inherit;color:inherit;background:#203c4c;border:1px solid #456275;border-radius:8px;padding:8px}select:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 </style>
 <main>
-<header><h1>Boggle Master AI</h1><p>Play a three-minute round, replay the words you missed, then find them on fresh boards.</p></header>
+<header><h1>Boggle Master AI</h1><p>Play a timed round, replay the words you missed, then find them on fresh boards.</p></header>
 <div class="layout">
 <section class="panel" aria-label="Round">
 <div class="stats"><span id="mode">Practice board</span><strong id="clock">3:00</strong></div>
+<div class="settings">
+<label for="duration">Timer <select id="duration" disabled><option value="60">60 sec</option><option value="120">120 sec</option><option value="180" selected>180 sec</option></select></label>
+<label for="size">Board <select id="size" disabled><option value="3">3 × 3</option><option value="4" selected>4 × 4</option><option value="5">5 × 5</option></select></label>
+</div>
 <div class="toolbar"><button id="start" class="primary" disabled>Start round</button><button id="drill" disabled>Start targeted drill</button><button id="finish" disabled>Finish</button></div>
 <div id="grid" class="grid" aria-label="Letter board"></div>
 <form id="form"><input id="guess" aria-label="Word" placeholder="Swipe or type a word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button></form>

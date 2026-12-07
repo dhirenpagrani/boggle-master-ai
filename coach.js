@@ -3,11 +3,15 @@ const $ = id => document.getElementById(id);
 const alphabet = 'aaaaaaaaabbccddddeeeeeeeeeeeeeffggghhhiiiiiiiiijklllllmmnnnnnnooooooooppqrrrrrrssssssttttttuuuuvvwwxyyz';
 const common = new Set(('able about ace acid act add age ago aid aim air ale all and ant any ape apt arc are arm art ash ask ate awe bad bag ban bar bat bay bed bee beg bet bid big bit bow box boy bud bug bun bus but buy cab cad can cap car cat cob cod cog cop cot cow coy cry cub cup cut dab dad dam day den dew did die dig dim dip dog dot dry dub due dug dye ear eat ebb eel egg ego elf elk elm end era err eve eye fan far fat fed fee fen few fib fig fin fir fit fix flu fly foe fog for fox fro fry fun fur gag gap gas gel gem get gig gin god goo got gum gun gut guy had ham has hat hay hem hen her hey hid him hip his hit hob hog hop hot how hub hue hug hum hut ice icy ill imp ink inn ion ire irk jam jar jaw jay jet jig job jog jot joy jug jut keg ken key kid kin kit lab lad lag lap law lax lay lea led lee leg let lid lie lit lob log loo lop lot low lug mad man map mar mat maw may men met mew mid mix mob mod mom moo mop mow mud mug nab nag nap nay net new nib nil nip nit nix nob nod nor not now nub nun nut oak oar oat odd ode off oil old one orb ore our out owe owl own pad pal pan pap par pat paw pay pea peg pen pep per pet pew pie pig pin pip pit ply pod pop pot pow pox pro pry pub pug pun pup pus put rag ram ran rap rat raw ray red ref rep rib rid rig rim rip rob rod roe rot row rub rue rug rum run rut sad sag sap sat saw say sea see set sew she shy sic sin sip sir sis sit six ski sky sly sob sod son sop sow soy spa spy sty sub sue sum sun sup tab tad tag tan tap tar tat tax tea tee ten the thy tic tie tin tip toe ton too top tor tot tow toy try tub tug tun two urn use van vat vet vex via vie vim vow wad wag wan war was wax way web wed wee wet who why wig win wit woe wok won woo wow wry yak yam yap yaw yea yen yes yet yew yin you zap zip zoo').split(' '));
 const patterns = [['Suffixes', /(?:ing|ed|er|s)$/], ['Common beginnings', /^(?:re|un|st|tr|ch|sh|th|qu)/], ['Long words', /^.{5,}$/]];
-const neighbors = Array.from({length:16}, (_, i) => Array.from({length:16}, (_, j) => j)
-  .filter(j => j !== i && Math.abs((i >> 2) - (j >> 2)) <= 1 && Math.abs(i % 4 - j % 4) <= 1));
+function neighborMap(size) {
+  const count = size * size;
+  return Array.from({length:count}, (_, i) => Array.from({length:count}, (_, j) => j)
+    .filter(j => j !== i && Math.abs(Math.floor(i / size) - Math.floor(j / size)) <= 1
+      && Math.abs(i % size - j % size) <= 1));
+}
 const pick = array => array[Math.floor(Math.random() * array.length)];
-function makeBoard(word = '') {
-  const board = Array.from({length:16}, () => pick(alphabet));
+function makeBoard(word = '', size = 4, neighbors = neighborMap(size)) {
+  const board = Array.from({length:size * size}, () => pick(alphabet));
   const letters = word.match(/qu|[a-z]/g) || [];
   const path = [];
   function place() {
@@ -34,7 +38,7 @@ function makeTrie(words) {
   }
   return root;
 }
-function solve(board, trie) {
+function solve(board, trie, neighbors = neighborMap(Math.sqrt(board.length))) {
   const result = new Map();
   function visit(i, node, used, path) {
     if (used & (1 << i)) return;
@@ -65,12 +69,21 @@ const extensionFamilies = [
   ['wash','washes','washed','washer'], ['jump','jumps','jumped','jumper'],
   ['sail','sails','sailed','sailor'], ['print','prints','printed','printer']
 ];
-let trie, board, solutions, round, selection = [], missed = [], visible = 0, replay = '';
+let trie, board, solutions, round, neighbors, selection = [], missed = [], visible = 0, replay = '';
 const interval = setInterval(tick, 250);
+function settings() {
+  return {size:Number($('size').value),duration:Number($('duration').value)};
+}
+function formatTime(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+function sameFormat(round, {size,duration}) {
+  return (round.size ?? 4) === size && (round.duration ?? 180) === duration;
+}
 function tick() {
   if (!round || round.finished) return;
   const remaining = Math.max(0, Math.ceil((round.ends - Date.now()) / 1000));
-  $('clock').textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
+  $('clock').textContent = formatTime(remaining);
   if (!remaining) finish(true);
 }
 function setStatus(text) { $('status').textContent = text; }
@@ -95,11 +108,11 @@ function dueWords() {
 }
 function refreshProgress() {
   const rounds = history.rounds;
-  const complete = rounds.filter(r => r.timed);
+  const complete = rounds.filter(r => r.timed && sameFormat(r,settings()));
   const best = Math.max(0, ...complete.map(r => r.count));
   const last = complete.slice(-3);
   const average = last.length ? (last.reduce((sum,r) => sum+r.count,0)/last.length).toFixed(1) : '—';
-  $('progress').textContent = complete.length ? `Best full round: ${best} words. Recent average: ${average} across ${last.length} full rounds.` : 'Finish a full three-minute round to set your baseline.';
+  $('progress').textContent = complete.length ? `Best full round: ${best} words. Recent average: ${average} across ${last.length} full rounds.` : 'Finish a full round with these settings to set your baseline.';
   const recent = complete.filter(r => r.extensions?.available).slice(-5);
   if (recent.length) {
     const found = recent.reduce((sum,r) => sum + r.extensions.found,0);
@@ -118,6 +131,8 @@ function paint(path = []) {
   });
 }
 function drawBoard() {
+  const size = Math.sqrt(board.length);
+  $('grid').style.setProperty('--size',size);
   $('grid').replaceChildren(...board.map((letter,i) => {
     const tile = document.createElement('button');
     tile.type = 'button';
@@ -125,7 +140,7 @@ function drawBoard() {
     tile.dataset.index = i;
     tile.textContent = letter === 'qu' ? 'Qu' : letter.toUpperCase();
     tile.append(document.createElement('small'));
-    tile.setAttribute('aria-label', `${letter}, row ${1 + (i >> 2)}, column ${1 + i % 4}`);
+    tile.setAttribute('aria-label', `${letter}, row ${1 + Math.floor(i / size)}, column ${1 + i % size}`);
     tile.addEventListener('click', () => {
       if (!round || round.finished) return;
       if (selection.at(-1) === i) selection.pop();
@@ -182,10 +197,12 @@ grid.addEventListener('pointercancel',cancelSwipe);
 grid.addEventListener('lostpointercapture',cancelSwipe);
 function controls(active) {
   for (const id of ['finish','guess','submit','clear']) $(id).disabled = !active;
+  for (const id of ['size','duration']) $(id).disabled = active;
   $('start').disabled = active;
   $('drill').disabled = active || (!dueWords().length && !extensionReady());
 }
 function start(drill) {
+  const {size,duration} = settings();
   const recentMisses = new Set(history.rounds.filter(r => r.timed).slice(-5).flatMap(r => r.extensions?.missed || []));
   const skillDrill = drill && extensionReady();
   const freshExtensions = extensionFamilies.flatMap(([, ...words]) => words).filter(word => !recentMisses.has(word));
@@ -196,12 +213,14 @@ function start(drill) {
   const availableFamilies = extensionFamilies.filter(([base]) => !recentFamilies.has(base));
   const [family,...familyExtensions] = drill ? [] : pick(availableFamilies.length ? availableFamilies : extensionFamilies);
   const boardWord = target || pick(familyExtensions);
+  neighbors = neighborMap(size);
+  const minimumWords = {3:12,4:32,5:50}[size];
   for (let i = 0; i < 30; i++) {
-    board = makeBoard(boardWord);
-    solutions = solve(board,trie);
-    if (solutions.size >= 32) break;
+    board = makeBoard(boardWord,size,neighbors);
+    solutions = solve(board,trie,neighbors);
+    if (solutions.size >= minimumWords) break;
   }
-  round = {target, family, skillDrill, startedAt:Date.now(), submissions:[], ends:Date.now() + (drill ? 60000 : 180000), found:new Set(), finished:false};
+  round = {target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), finished:false};
   selection = []; missed = []; visible = 0; replay = '';
   $('found').replaceChildren(); $('misses').replaceChildren(); $('more').hidden = true;
   $('mode').textContent = drill ? 'Targeted drill' : 'Timed round';
@@ -253,7 +272,7 @@ function finish(timed) {
   const now = Date.now();
   const extensions = extensionStats(solutions,round.found);
   history.sessions = [...(history.sessions || []), {board:[...board], startedAt:round.startedAt,
-    endedAt:now, family:round.family, timed, drill:Boolean(round.target), submissions:round.submissions, extensions}].slice(-100);
+    endedAt:now, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, extensions}].slice(-100);
   missed = [...solutions.keys()].filter(word => !round.found.has(word)).sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
   for (const word of round.found) {
     if (history.words[word]) {
@@ -264,7 +283,7 @@ function finish(timed) {
   if (round.target) {
     if (!round.found.has(round.target) && history.words[round.target]) history.words[round.target].last = now;
   } else {
-    history.rounds.push({count:round.found.size,timed,extensions});
+    history.rounds.push({count:round.found.size,timed,extensions,size:round.size,duration:round.duration});
     history.rounds = history.rounds.slice(-100);
     if (timed || round.found.size > 0) {
       const candidates = missed.filter(word => (history.words[word]?.hits ?? 0) < 2);
@@ -295,13 +314,27 @@ $('more').onclick = () => { visible += 24; renderMisses(); };
 $('clear').onclick = clear;
 $('guess').addEventListener('input', () => { selection = []; paint(); });
 $('form').addEventListener('submit', submit);
+function applySettings() {
+  const {size,duration} = settings();
+  try { localStorage.setItem(storageKey + '-settings',JSON.stringify({size,duration})); } catch {}
+  refreshProgress();
+  if (round) return;
+  board = makeBoard('',size);
+  $('clock').textContent = formatTime(duration);
+  drawBoard();
+}
+for (const id of ['size','duration']) $(id).addEventListener('change',applySettings);
 async function init() {
   const bytes = Uint8Array.from(atob(WORD_DATA), char => char.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const words = (await new Response(stream).text()).split(' ');
   trie = makeTrie(new Set([...words,...common,...extensionFamilies.flat()]));
-  board = ['w','o','r','d','p','a','t','h','l','e','a','r','n','g','a','m'];
-  drawBoard(); controls(false); refreshProgress();
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey + '-settings'));
+    if ([3,4,5].includes(saved?.size)) $('size').value = saved.size;
+    if ([60,120,180].includes(saved?.duration)) $('duration').value = saved.duration;
+  } catch {}
+  applySettings(); controls(false);
   setStatus('Start a timed round to get your baseline.');
 }
 init().catch(() => setStatus('The dictionary could not load. Try an up-to-date Safari, Chrome, or Firefox.'));
