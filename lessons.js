@@ -41,9 +41,9 @@ function prepareSecondLook() {
   $('lessonBox').hidden=false;
   $('start').hidden=true;
   $('practice').hidden=!missed.length;
-  $('practice').textContent='Find one more';
+  $('practice').textContent='Practice one move';
   $('hint').hidden=true;
-  $('lessonPrompt').textContent=round.found.size+' words in the round.';
+  $('lessonPrompt').textContent=round.found.size+' words found. Try one useful move on this board.';
 }
 function bestClue() {
   let best, highest = -Infinity;
@@ -73,7 +73,16 @@ function beginSecondLook() {
   $('hint').hidden=!clue;
   $('hint').textContent='Give me a clue';
   for (const id of ['guess','submit','clear']) $(id).disabled=false;
-  $('lessonPrompt').textContent='Find any new word on this board.';
+  if (clue) {
+    showClue();
+  } else {
+    const word=missed.find(w=>!session.extraFinds.some(found=>found.word===w));
+    if (word) {
+      const first=solutions.get(word)[0];
+      paint([first]);
+      $('lessonPrompt').textContent='Start on the marked '+board[first].toUpperCase()+' and try one more word.';
+    }
+  }
   setStatus('');
 }
 function showClue() {

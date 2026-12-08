@@ -1,136 +1,130 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Boggle Master AI · Word Coach</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f2eb">
+<title>Boggle Master</title>
 <style>
-:root{font:16px system-ui,sans-serif;color:#edf5f4;background:#101b23;--muted:#a9bfca;--mint:#9cf2cd;--panel:#172a36}
-*{box-sizing:border-box}body{margin:0}main{max-width:990px;margin:auto;padding:clamp(20px,5vw,54px)}
-header{margin-bottom:28px}h1{font-size:clamp(2rem,5vw,3.4rem);letter-spacing:-.065em;margin:0}h2{margin:0 0 12px;font-size:1.15rem}p{color:var(--muted);line-height:1.5;margin:8px 0 16px}
-.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}.panel{background:var(--panel);border:1px solid #2b4656;border-radius:20px;padding:clamp(14px,3vw,24px);min-width:0}
-.toolbar,.stats,form,#found{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stats{justify-content:space-between;margin:0 0 14px;color:var(--muted)}strong{color:var(--mint);font-variant-numeric:tabular-nums}
-button,input{font:inherit;border:1px solid #456275;border-radius:10px;padding:9px 12px;color:inherit;background:#203c4c}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
-.primary{background:var(--mint);color:#102b27;border-color:transparent;font-weight:700}.grid{touch-action:none;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(var(--size,4),minmax(0,1fr));gap:7px;max-width:365px;margin:16px auto}.tile{aspect-ratio:1;position:relative;padding:0;font-size:clamp(1.25rem,4vw,2rem);font-weight:750;background:#244553}.tile.active{background:var(--mint);color:#102b27}.tile small{position:absolute;font-size:.68rem;right:8px;top:5px}
-form{flex-wrap:nowrap}input{flex:1;min-width:0;background:#12222e}#status{min-height:1.5em;margin:10px 0}.tag{background:#243f4c;border-radius:6px;padding:4px 8px;font-size:.9rem}#misses{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}#misses button[aria-pressed=true]{background:var(--mint);color:#102b27}hr{border:0;border-top:1px solid #34505e;margin:20px 0}[hidden]{display:none!important}@media(max-width:680px){.layout{grid-template-columns:1fr}}
-.settings{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px}.settings label{display:flex;gap:8px;align-items:center;color:var(--muted)}select{font:inherit;color:inherit;background:#203c4c;border:1px solid #456275;border-radius:8px;padding:8px}select:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
-body{background:radial-gradient(ellipse at 32% 0%,#233f4c 0%,#101b23 60%);min-height:100vh}
-.panel{box-shadow:0 14px 35px #060e1640}
-.stats{padding-bottom:10px;border-bottom:1px solid #314d5d}
-#clock{font-size:1.45rem;color:#e7fff4}
-.toolbar button,.settings label,h2{display:inline-flex;align-items:center;gap:8px}
-.toolbar svg,.settings svg,h2 svg{width:17px;height:17px;flex:none}
-h2 svg,.settings svg{color:var(--mint)}
-.board-wrap{position:relative;max-width:365px;margin:16px auto}
-.grid{position:relative;isolation:isolate;margin:0;gap:8px}
-.tile{border-color:#537180;background:linear-gradient(155deg,#315766,#203a4a);box-shadow:inset 0 1px #ffffff17}
-.tile.active{background:var(--mint);border-color:var(--mint)}
-.tile.active small{font-weight:800}
-#trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;opacity:.43}
-#trace polyline{fill:none;stroke:#e1ffef;stroke-width:5;stroke-linejoin:round;stroke-linecap:round}
-.tag{background:#254c45;color:#e3fff4}
-@media(max-width:410px){.toolbar button{padding:9px 10px}.toolbar button svg{width:14px;height:14px}.settings{gap:8px}.settings label{gap:5px}.tile small{right:5px;top:4px}.grid{gap:6px}}
-@media(prefers-reduced-motion:no-preference){.tile{transition:background-color .12s,border-color .12s}}
-.guide-option{display:flex;align-items:center;gap:8px;margin:10px 0}.guide-option input{flex:none;width:18px;height:18px}.tile.dead-end{outline:3px solid #ff998a}.tile.suggested{outline:3px dashed #fcda77}#guidance{padding:12px;margin:10px 0;border:1px solid #fcda77;border-radius:10px}#guidance p{margin-top:0;color:#fff}
-/* The board and its controls share a fixed order on every screen. */
-:root{--mint:#ffb3a0;--muted:#b9c5dd;--panel:#172642;background:#10192e;color:#fff5df}
-body{background:radial-gradient(ellipse at top,#273957,#10192e 68%)}
-main{max-width:900px;padding:clamp(14px,4vw,36px)}
-header{margin:0 0 12px}h1{font:700 clamp(1.7rem,5vw,2.6rem)/1.1 Georgia,serif;letter-spacing:-.04em}
-.panel{border-color:#3b4a66;border-radius:16px;box-shadow:0 12px 30px #090e20a0}
-.stats{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;border-color:#3b4a66;margin-bottom:8px}
-#clock,#score{color:#fff5df}.word-tally{text-align:right;font-size:.86rem}.word-tally strong{font-size:1.1rem}
-button,input,select{background:#223451;border-color:#52627c}
-.primary{background:#ffb3a0;color:#301712}
-#form{max-width:420px;margin:0 auto;gap:5px}
-#guess{text-transform:uppercase;letter-spacing:.12em;font-weight:800;background:#101b32;color:#fff5df}
-#guess::placeholder{text-transform:none;letter-spacing:normal;font-weight:400;color:#acb9d3}
-.board-wrap{max-width:420px;margin:10px auto}
-.grid{max-width:none;gap:7px}
-.tile{color:#23283c;background:#fff1d5;border-color:#e6cda1;border-radius:10px;box-shadow:inset 0 -4px #d6ba8d;font-weight:850;font-size:clamp(1.35rem,6vw,2.4rem);transition:none}
-.tile.active{color:#38180e;background:#ffb3a0;border-color:#ffd1bf;box-shadow:inset 0 2px #a7543e60}
-.tile.dead-end{outline:3px solid #ffab50;outline-offset:-3px}
-.tile.suggested{outline:3px dashed #ffe17a;outline-offset:1px}
-#trace{opacity:.7}#trace polyline{stroke:#e0523d;stroke-width:4}
-.feedback-strip{min-height:5.2rem;margin:0 auto;max-width:420px}
-#status{min-height:0;margin:5px 0;font-size:.88rem}
-#guidance{margin:0;padding:6px 8px;border:1px solid #d8a658;background:#242d44;display:flex;gap:8px;align-items:center}
-#guidance p{margin:0;font-size:.86rem;flex:1;line-height:1.3}
-#resumeGuide{padding:7px 9px}
-.toolbar{margin-top:6px}#lessonBox p{margin:6px 0}
-.play-settings{margin:12px 0;color:var(--muted)}
-.play-settings summary{cursor:pointer;padding:7px 0}
-.settings{margin:4px 0 8px}.guide-option{margin:0}
-#found{margin-top:10px}.tag{background:#2c3c59;color:#fff5df}
-@media(max-width:480px){.panel{padding:11px}.tile{border-radius:8px}.stats{font-size:.84rem}.toolbar button{min-height:44px}}
-.tile.strategy-cue{outline:3px dashed #ffb3a0;outline-offset:1px}
-.duration-options{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 8px}.duration-options button{min-height:42px;padding:5px}.duration-options button[aria-pressed=true]{color:#231710;background:#ffb3a0;border-color:#ffb3a0}.duration-options button:disabled[aria-pressed=true]{opacity:.8}#openingControls button{padding:5px 8px;font-size:.86rem}
-.mode-options{display:flex;gap:6px;margin-bottom:7px}.mode-options button{flex:1;min-height:40px}.mode-options [aria-pressed=true]{color:#231710;background:#ffb3a0}#lastRound{margin:8px 0}
-#planDialog{width:min(calc(100% - 20px),540px);max-height:calc(100% - 20px);border:1px solid #52627c;border-radius:15px;background:#172642;color:#fff5df;padding:14px;overflow:auto}#planDialog::backdrop{background:#0b1327c9}.plan-bar{display:flex;justify-content:space-between;align-items:center;gap:8px}.plan-bar h2{margin:0}.plan-tile{display:grid;place-items:center;border:1px solid #e6cda1;font-size:clamp(1rem,4vw,1.65rem)}#planBoard{max-width:285px;margin:auto}#planWords,#planPauses{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#planWords{max-height:220px;overflow:auto}#planWords button{font-size:.82rem;padding:6px 7px}
-#planWords .plan-found{border-color:#ffb3a0}
+:root{color-scheme:light;--paper:#f5f2eb;--ink:#182c2a;--muted:#52635d;--line:#d7dcd3;--green:#145c49;--mint:#bdebd4;--tile:#fcf7e9;--board:#123b33;--amber:#ffcd73;--danger:#ff9d88;font:16px system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:520px;margin:auto;padding:16px clamp(12px,4vw,24px) max(24px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 15px}
+h1{font:700 clamp(1.65rem,6vw,2.2rem)/1 Georgia,serif;letter-spacing:-.045em;margin:0}
+h2,h3,p{margin:0}
+h2{font-size:1.12rem}
+h3{font-size:1rem;margin-top:14px}
+p{line-height:1.45}
+button,select,input{font:inherit}
+button,select{color:var(--ink);background:#fffdf7;border:1px solid var(--line);border-radius:10px;min-height:42px;padding:6px 11px}
+button{cursor:pointer}
+button:disabled{opacity:.64;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #276f5f;outline-offset:2px}
+.primary{background:var(--green);color:white;border-color:var(--green);font-weight:720}
+.text-button{border:0;background:transparent;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+[hidden]{display:none!important}
+.duration-options{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:13px;background:#e5e9e0;margin-bottom:12px}
+.duration-options button{border-color:transparent;background:transparent}
+.duration-options [aria-pressed=true]{background:#fffdf7;border-color:#d7dcd3;font-weight:750;box-shadow:0 1px 3px #183d271a}
+.stats{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;margin-bottom:7px;color:var(--muted);font-size:.85rem}
+#clock{font-size:1.65rem;color:var(--ink);line-height:1.3;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.word-tally{text-align:right}
+.word-tally strong{color:var(--ink);font-size:1.14rem;font-variant-numeric:tabular-nums}
+#form{display:flex;gap:4px;margin-bottom:8px}
+#form button{font-size:.82rem;padding:4px 7px;min-height:38px}
+#guess{width:0;flex:1;min-width:0;color:var(--ink);background:#fffdf7;border:1px solid var(--line);border-radius:9px;padding:5px 9px;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+#guess::placeholder{font-weight:400;letter-spacing:normal;text-transform:none;color:var(--muted)}
+.board-wrap{position:relative;background:var(--board);padding:8px;border-radius:18px;box-shadow:0 7px 17px #173a2925}
+.grid{display:grid;grid-template-columns:repeat(var(--size,4),minmax(0,1fr));gap:6px;position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.tile{position:relative;min-width:0;min-height:0;aspect-ratio:1;padding:0;border:1px solid #e5d6b9;border-radius:9px;background:var(--tile);color:var(--ink);box-shadow:inset 0 -3px #dfcfad;font:780 clamp(1.25rem,6vw,2.2rem)/1 system-ui}
+.tile.active{background:var(--mint);border-color:#9ccdb3;box-shadow:inset 0 2px #4c886a45}
+.tile small{position:absolute;right:4px;top:4px;font:750 .64rem/1 system-ui;color:#104438}
+.tile.dead-end{outline:3px solid var(--danger);outline-offset:-3px}
+.tile.suggested,.tile.strategy-cue{outline:3px dashed var(--amber);outline-offset:-3px}
+#trace{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);overflow:visible;pointer-events:none;opacity:.60}
+#trace polyline{fill:none;stroke:#207553;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+.feedback-strip{min-height:4rem;padding:8px 1px 4px;color:var(--muted);font-size:.88rem}
+#status:empty{display:none}
+#guidance{display:flex;gap:8px;align-items:center;margin-bottom:5px}
+#guidance p{flex:1;color:var(--ink)}
+#guidance button,#openingControls button,.hint-button{font-size:.82rem}
+#openingControls,#strategyNext{margin-top:5px}
+#lessonBox{padding:12px;background:#e8eee3;border:1px solid #d4e2d1;border-radius:13px;margin:0 0 8px}
+#lessonPrompt{margin:0 0 8px}
+.action-row{display:flex;flex-wrap:wrap;gap:7px}
+#start{flex:1;min-height:49px}
+#finish{margin-left:auto}
+#historySettings{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#lastRound{font-size:.86rem}
+details{margin-top:8px;color:var(--muted);font-size:.9rem}
+summary{cursor:pointer;color:var(--green);padding:8px 0}
+.settings{display:grid;gap:7px;padding:4px 0 8px}
+.settings label{display:flex;align-items:center;gap:8px}
+.settings input{accent-color:var(--green)}
+.settings p{font-size:.82rem}
+#found,#misses,#planWords,#planPauses{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+.tag{padding:3px 8px;border-radius:20px;background:#e2eee2;color:#174d3d;font-size:.82rem}
+dialog{width:min(94vw,500px);max-height:calc(100% - 20px);border:1px solid var(--line);border-radius:17px;background:var(--paper);color:var(--ink);padding:14px;overflow:auto}
+dialog::backdrop{background:#142a23b0}
+.plan-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.plan-tile{display:grid;place-items:center;font-size:clamp(1rem,4vw,1.55rem)}
+#planBoard{max-width:270px;margin:8px auto}
+#planSummary,#planPath,#planAdvice,#planPauseNote{margin:6px 0;font-size:.9rem}
+#planWords{max-height:200px;overflow:auto}
+#planWords button,#planPauses button{font-size:.8rem;padding:4px 6px;min-height:34px}
+#planWords .plan-found{border-color:#568b70}
+#planFilter{width:min(100%,180px);border:1px solid var(--line);border-radius:8px;padding:6px}
 </style>
+</head>
+<body>
 <main>
-<header><h1>Boggle Master AI</h1></header>
-<div class="layout">
-<section class="panel" aria-label="Round">
-<div class="stats"><span id="mode">Practice board</span><strong id="clock">3:00</strong><span class="word-tally"><strong id="score">0</strong> words</span></div>
-<div class="mode-options" role="group" aria-label="Play mode">
-<button id="learnMode" type="button" aria-pressed="true" disabled>Learn</button>
-<button id="timedMode" type="button" aria-pressed="false" disabled>Timed</button>
-<input id="guided" type="checkbox" checked hidden>
-</div>
+<header><h1>Boggle Master</h1><button id="settingsJump" class="text-button" type="button">Settings</button></header>
+<section aria-label="Round">
 <div class="duration-options" role="group" aria-label="Round length">
-<button type="button" data-seconds="60" aria-pressed="false" disabled>1 min</button>
+<button type="button" data-seconds="60" aria-pressed="true" disabled>1 min</button>
 <button type="button" data-seconds="120" aria-pressed="false" disabled>2 min</button>
-<button type="button" data-seconds="180" aria-pressed="true" disabled>3 min</button>
-<select id="duration" hidden><option value="60">1 min</option><option value="120">2 min</option><option value="180" selected>3 min</option></select>
+<button type="button" data-seconds="180" aria-pressed="false" disabled>3 min</button>
+<select id="duration" hidden><option value="60" selected>1 min</option><option value="120">2 min</option><option value="180">3 min</option></select>
 </div>
-<form id="form"><input id="guess" aria-label="Word" placeholder="Swipe or type a word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button><button id="undoTile" type="button" hidden>Undo tile</button></form>
+<div class="stats"><span id="mode">Ready</span><strong id="clock">1:00</strong><span class="word-tally"><strong id="score">0</strong> words</span></div>
+<form id="form"><input id="guess" aria-label="Word" placeholder="Your word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button><button id="undoTile" type="button" hidden>Undo tile</button></form>
 <div class="board-wrap"><div id="grid" class="grid" aria-label="Letter board"></div><svg id="trace" aria-hidden="true"><polyline></polyline></svg></div>
-
-<div class="feedback-strip"><section id="guidance" hidden><p role="status" id="guidanceText"></p><button id="resumeGuide" class="primary">Continue</button></section>
-<p id="status" role="status">Loading dictionary…</p>
-<button id="strategyNext" type="button" hidden>Show next tile</button>
+<div class="feedback-strip">
+<section id="guidance" hidden><p role="status" id="guidanceText"></p><button id="resumeGuide" class="primary">Try the move</button></section>
+<p id="status" role="status">Loading the board…</p>
+<button id="strategyNext" class="hint-button" type="button" hidden>Show next tile</button>
 <div id="openingControls" hidden><button id="openingNext">Next tile</button> <button id="openingReveal">Show full path</button></div>
 </div>
-<section id="lessonBox" hidden><p id="lessonPrompt" aria-live="polite"></p><button class="primary" id="practice">Find one more</button> <button id="hint" hidden>Give me a clue</button> <button id="nextRound">Next round</button></section>
-<div class="toolbar"><button id="start" class="primary" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <polygon points="6 3 20 12 6 21 6 3" /> </svg><span id="startText">Preview 3-minute round</span></button><button id="drill" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <circle cx="12" cy="12" r="6" /> <circle cx="12" cy="12" r="2" /> </svg>Start targeted drill</button><button id="finish" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> </svg>Finish</button></div>
-<details class="play-settings" id="playSettings"><summary>Game settings</summary>
-<div class="settings">
-
-<label for="size"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /> <path d="M9 3v18" /> <path d="M15 3v18" /> </svg>Board <select id="size" disabled><option value="3">3 × 3</option><option value="4" selected>4 × 4</option><option value="5">5 × 5</option></select></label>
-
-</div>
-</details>
-<button id="lastRound" hidden>Last round &amp; strategy</button>
-<div id="found" aria-label="Words found"></div>
+<section id="lessonBox" hidden><p id="lessonPrompt" aria-live="polite"></p><div class="action-row"><button class="primary" id="practice">Practice one move</button><button id="hint" hidden>Show next tile</button><button id="nextRound">Play again</button></div></section>
+<div class="action-row"><button id="start" class="primary" disabled><span id="startText">Play · 1 min</span></button><button id="finish" hidden disabled>End round</button></div>
+<div id="historySettings"><button id="lastRound" class="text-button" hidden>Last round &amp; all words</button></div>
+<details id="playSettings"><summary>Game settings</summary><div class="settings">
+<label><input type="checkbox" id="guided" checked> Pause and coach me</label>
+<p>The clock pauses when your swipe reaches a dead end.</p>
+<label><input type="checkbox" id="openingDemo"> Show a starting path before play</label>
+<label>Board size <select id="size" disabled><option value="3">3 × 3</option><option value="4" selected>4 × 4</option><option value="5">5 × 5</option></select></label>
+<button id="drill" disabled>Practice a past miss</button>
+</div></details>
+<details id="progressDetails"><summary>Progress and found words</summary><p id="progress"></p><p id="queue"></p><div id="found" aria-label="Words found"></div><h2 id="reviewTitle">Round review</h2><p id="review"></p><div id="misses"></div><button id="more" hidden>Show more words</button></details>
 </section>
-<aside class="panel">
-<h2><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <line x1="18" x2="18" y1="20" y2="10" /> <line x1="12" x2="12" y1="20" y2="4" /> <line x1="6" x2="6" y1="20" y2="14" /> </svg>Your progress</h2>
-<p id="progress"></p><p id="queue"></p>
-<hr>
-<h2><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> </svg><span id="reviewTitle">After the round</span></h2>
-<p id="review">After the timer, try finding one more word on the same board.</p>
-<div id="misses"></div><button id="more" hidden>Show more words</button>
-</aside>
-</div>
 <dialog id="planDialog" aria-labelledby="planTitle">
-<div class="plan-bar"><h2 id="planTitle">Last round &amp; strategy</h2><button id="planClose" autofocus>Close</button></div>
+<div class="plan-bar"><h2 id="planTitle">Last round</h2><button id="planClose" autofocus>Close</button></div>
 <p id="planSummary"></p>
 <div class="grid" id="planBoard" aria-label="Replay board"></div>
-<p id="planPath" role="status"></p>
-<button id="planNext">Next word</button>
+<p id="planPath" role="status"></p><button id="planNext">Next word</button>
 <h3>Coaching pauses</h3><p id="planPauseNote"></p><div id="planPauses"></div>
-<h3>Suggested word order</h3><p id="planAdvice"></p>
-<label>Find a word <input id="planFilter" type="search" autocomplete="off"></label>
-<div id="planWords"></div>
+<h3>All words in suggested order</h3><p id="planAdvice"></p>
+<label>Find a word <input id="planFilter" type="search" autocomplete="off"></label><div id="planWords"></div>
 </dialog>
 </main>
 <script src="words.js"></script>
 <script src="familiar.js"></script>
 <script async src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js"></script>
-<script src="coach.js?v=round-plan-1"></script>
-<script src="lessons.js?v=round-plan-1"></script>
-<script src="swipe-guide.js?v=round-plan-1"></script>
+<script src="coach.js?v=play-first-1"></script>
+<script src="lessons.js?v=play-first-1"></script>
+<script src="swipe-guide.js?v=play-first-1"></script>
 <script src="round-plan.js?v=1"></script>
-<script>init().catch(() => setStatus('The dictionary could not load. Try an up-to-date Safari, Chrome, or Firefox.'));</script>
+<script>init().catch(() => setStatus('The board could not load. Try reloading this page.'));</script>
+</body>
 </html>
