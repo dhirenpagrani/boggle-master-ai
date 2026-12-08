@@ -26,24 +26,24 @@ function checkDirection() {
   const bad = selection.at(-1);
   const prefix = selection.slice(0,-1);
   const alternative = possibleMove(prefix);
-  const name = selection.map(i=>board[i]).join('').toUpperCase();
-  const kept = prefix.map(i=>board[i]).join('').toUpperCase();
   clearRecoveryCue();
   const restart = !alternative && [...solutions.entries()].find(([word]) =>
-    word !== round.demoWord && !round.found.has(word) && familiarity(word));
+    word !== round.demoWord && !round.found.has(word));
   const next = alternative ? alternative.route[prefix.length] : restart?.[1][0];
-  const advice = next !== undefined
-    ? (alternative ? 'Keep '+kept+'. Move to '+tileName(next)+'.' : 'Start again at '+tileName(next)+'.')
-    : alternative ? 'You can submit '+kept+' here.' : 'Try starting on another tile.';
+  const advice = next === undefined ? 'Tap Keep word to submit it.' :
+    'Lift, then touch the gold '+board[next].toUpperCase()+'.';
   if (round.found.has(selection.map(i=>board[i]).join(''))) return;
   round.hadPause = true;
   pausedMove = {at:Date.now(),prefix:alternative ? prefix : [],next};
+  paint(pausedMove.prefix);
   grid.children[bad].classList.add('dead-end');
   if (next !== undefined) grid.children[next].classList.add('suggested');
   $('guidance').hidden=false;
-  $('guidanceText').textContent='Paused. '+name+' has no available new word on this path. '+advice;
+  setStatus('');
+  $('guidanceText').textContent=advice;
+  $('resumeGuide').textContent=next===undefined && alternative ? 'Keep word' : 'Skip';
   (round.pauses ||= []).push({
-    attempt:[...selection], next, message:$('guidanceText').textContent,
+    attempt:[...selection], next, message:'Stopped at '+board[bad].toUpperCase()+'. '+advice,
     elapsedMs:Math.max(0,Date.now()-round.startedAt-round.pausedMs)
   });
   for (const id of ['guess','clear','submit']) $(id).disabled=true;
@@ -52,10 +52,11 @@ function resetGuide() {
   clearRecoveryCue(); pausedMove=null; resumePath=[]; $('guidance').hidden=true;
   for (const tile of grid.children) tile.classList.remove('dead-end','suggested');
 }
-function resumeGuide() {
+function resumeGuide(skip = false) {
   if (!pausedMove) return;
   const wait=Date.now()-pausedMove.at;
-  const {prefix,next}=pausedMove;
+  const prefix=skip ? [] : pausedMove.prefix;
+  const next=skip ? undefined : pausedMove.next;
   round.ends+=wait;
   round.pausedMs+=wait;
   resetGuide();
@@ -66,11 +67,20 @@ function resumeGuide() {
   $('guess').value=prefix.map(i=>board[i]).join('');
   paint(selection);
   for (const id of ['guess','clear','submit']) $(id).disabled=false;
-  setStatus(prefix.length && next !== undefined
-    ? 'Touch '+tileName(prefix.at(-1))+' and slide to '+tileName(next)+'.'
-    : next !== undefined ? 'Start at '+tileName(next)+'.' : 'Enter the retained word or start a new swipe.');
+  setStatus(next !== undefined ? 'Keep swiping, then lift to submit.' : 'Swipe to find a word.');
 }
-$('resumeGuide').onclick=resumeGuide;
+function takeRecoveryTile(index) {
+  if (!pausedMove) return true;
+  if (index !== pausedMove.next && index !== pausedMove.prefix.at(-1)) return false;
+  resumeGuide();
+  return true;
+}
+$('resumeGuide').onclick=()=>{
+  if (!pausedMove) return;
+  const keep=pausedMove.next===undefined && pausedMove.prefix.length;
+  resumeGuide(!keep);
+  if (keep) submit({preventDefault(){}});
+};
 
 // Intersect each sampled finger segment with inner circles around the letters.
 // Sort crossings in travel order so a fast swipe can include intermediate tiles.

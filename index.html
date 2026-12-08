@@ -41,13 +41,13 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .tile.active{background:var(--mint);border-color:#9ccdb3;box-shadow:inset 0 2px #4c886a45}
 .tile small{position:absolute;right:4px;top:4px;font:750 .64rem/1 system-ui;color:#104438}
 .tile.dead-end{outline:3px solid var(--danger);outline-offset:-3px}
-.tile.suggested,.tile.strategy-cue{outline:3px dashed var(--amber);outline-offset:-3px}
+.tile.suggested{background:var(--amber);color:#362409;outline:2px solid #674609;outline-offset:-3px;box-shadow:inset 0 -3px #c99b44}.tile.strategy-cue{outline:3px dashed var(--amber);outline-offset:-3px}
 #trace{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);overflow:visible;pointer-events:none;opacity:.60}
 #trace polyline{fill:none;stroke:#207553;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
 .feedback-strip{min-height:4rem;padding:8px 1px 4px;color:var(--muted);font-size:.88rem}
 #status:empty{display:none}
 #guidance{display:flex;gap:8px;align-items:center;margin-bottom:5px}
-#guidance p{flex:1;color:var(--ink)}
+#guidance p{flex:1;color:var(--ink);font-weight:750;font-size:1rem}
 #guidance button,#openingControls button,.hint-button{font-size:.82rem}
 #openingControls,#strategyNext{margin-top:5px}
 #lessonBox{padding:12px;background:#e8eee3;border:1px solid #d4e2d1;border-radius:13px;margin:0 0 8px}
@@ -91,7 +91,7 @@ dialog::backdrop{background:#142a23b0}
 <form id="form"><input id="guess" aria-label="Word" placeholder="Your word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button><button id="undoTile" type="button" hidden>Undo tile</button></form>
 <div class="board-wrap"><div id="grid" class="grid" aria-label="Letter board"></div><svg id="trace" aria-hidden="true"><polyline></polyline></svg></div>
 <div class="feedback-strip">
-<section id="guidance" hidden><p role="status" id="guidanceText"></p><button id="resumeGuide" class="primary">Try the move</button></section>
+<section id="guidance" hidden><p role="status" id="guidanceText"></p><button id="resumeGuide" class="text-button">Skip</button></section>
 <p id="status" role="status">Loading the board…</p>
 <button id="strategyNext" class="hint-button" type="button" hidden>Show next tile</button>
 <div id="openingControls" hidden><button id="openingNext">Next tile</button> <button id="openingReveal">Show full path</button></div>
@@ -121,9 +121,9 @@ dialog::backdrop{background:#142a23b0}
 <script src="words.js"></script>
 <script src="familiar.js"></script>
 <script async src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js"></script>
-<script src="coach.js?v=play-first-1"></script>
+<script src="coach.js?v=board-recovery-1"></script>
 <script src="lessons.js?v=play-first-1"></script>
-<script src="swipe-guide.js?v=play-first-1"></script>
+<script src="swipe-guide.js?v=board-recovery-1"></script>
 <script src="round-plan.js?v=1"></script>
 <script>init().catch(() => setStatus('The board could not load. Try reloading this page.'));</script>
 </body>

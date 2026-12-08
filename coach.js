@@ -157,7 +157,9 @@ function drawBoard() {
     tile.append(document.createElement('small'));
     tile.setAttribute('aria-label', `${letter}, row ${1 + Math.floor(i / size)}, column ${1 + i % size}`);
     tile.addEventListener('click', event => {
-      if (pausedMove || event.pointerType === 'touch' || event.pointerType === 'pen') return;
+      if (event.pointerType === 'touch' || event.pointerType === 'pen') return;
+      const wasPaused=Boolean(pausedMove);
+      if (!takeRecoveryTile(i) || (wasPaused && i===selection.at(-1))) return;
       if (!round || (round.finished && !extraActive)) return;
       if (i === recoveryTile) clearRecoveryCue();
       clearStrategyCue();
@@ -196,8 +198,9 @@ function swipeTile(event) {
 grid.addEventListener('pointerdown', event => {
   if (event.pointerType === 'mouse' || swipePointer !== null || !round || (round.finished && !extraActive)) return;
   const first = event.target.closest('.tile');
-  if (!first || pausedMove) return;
+  if (!first) return;
   const index=Number(first.dataset.index);
+  if (!takeRecoveryTile(index)) return;
   fingerPoint={x:event.clientX,y:event.clientY};
   centers=Array.from(grid.children,(tile,i)=>{
     const rect=tile.getBoundingClientRect();
@@ -212,7 +215,7 @@ grid.addEventListener('pointerdown', event => {
     $('guess').value = selection.map(i => board[i]).join('');
     paint(selection);
   }
-  if (resumePath.length && index===resumePath.at(-1)) {
+  if (resumePath.length && (index===resumePath.at(-1) || index===recoveryTile)) {
     selection=[...resumePath]; $('guess').value=selection.map(i=>board[i]).join(''); paint(selection);
   }
   resumePath=[];
