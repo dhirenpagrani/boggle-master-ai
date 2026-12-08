@@ -23,6 +23,7 @@ function checkDirection() {
   const next = alternative?.route[prefix.length];
   const advice = next !== undefined ? 'From '+kept+', try the outlined '+board[next].toUpperCase()+'.'
     : alternative ? 'You can submit '+kept+' here.' : 'Try starting on another tile.';
+  round.hadPause = true;
   pausedMove = {at:Date.now(),prefix:alternative ? prefix : []};
   grid.children[bad].classList.add('dead-end');
   if (next !== undefined) grid.children[next].classList.add('suggested');
@@ -66,4 +67,28 @@ function crossedCenters(from,to,centers) {
     hits.push({i,t:Math.max(0,projection-Math.sqrt(Math.max(0,r*r-perp)/length))});
   }
   return hits.sort((a,b)=>a.t-b.t).map(hit=>hit.i);
+}
+
+function clearStrategyCue() {
+  grid.querySelector('.strategy-cue')?.classList.remove('strategy-cue');
+}
+
+function offerExtensionNudge(entry) {
+  if (!round.guided || round.target || round.strategyCheck || round.strategyNudge || entry.input !== 'tiles') return;
+  for (const word of solutions.keys()) {
+    if (word === entry.word || round.found.has(word) || !word.startsWith(entry.word) || !familiarity(word)) continue;
+    if (!continueFrom(word,entry.path,board,neighbors)) continue;
+    round.strategyNudge = {base:entry.word};
+    const lastTile = grid.children[entry.path.at(-1)];
+    lastTile.classList.add('strategy-cue');
+    animateFeedback(lastTile,{opacity:[1,.7,1]},480);
+    setStatus('You found '+entry.word.toUpperCase()+'. Check the tiles touching its last letter for a longer word.');
+    break;
+  }
+}
+
+function foundExtensionUnaided(entries) {
+  return entries.some((entry,index) => entry.input === 'tiles' &&
+    entries.slice(0,index).some(base => base.input === 'tiles' && base.path.length < entry.path.length &&
+      base.path.every((tile,i) => entry.path[i] === tile)));
 }

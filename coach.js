@@ -226,7 +226,7 @@ grid.addEventListener('pointerup', event => {
   if (pausedMove) return;
   const practicing = extraActive;
   submit(event);
-  if (!practicing) clear();
+  if (!practicing && selection.length) clear();
 });
 function cancelSwipe(event) {
   if (event.pointerId !== swipePointer) return;
@@ -261,7 +261,9 @@ function start(drill) {
     solutions = solve(board,trie,neighbors);
     if (solutions.size >= minimumWords) break;
   }
-  round = {guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), finished:false};
+  const previousRound = (history.sessions || []).filter(session => !session.drill).at(-1);
+  const strategyCheck = !drill && Boolean(previousRound?.strategyNudge);
+  round = {strategyCheck, guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), finished:false};
   selection = []; missed = []; visible = 0; replay = '';
   $('trace').querySelector('polyline').removeAttribute('points');
   $('score').textContent='0';
@@ -270,10 +272,13 @@ function start(drill) {
   $('reviewTitle').textContent = drill ? 'Your drill' : 'Round in progress';
   $('review').textContent = skillDrill ? 'Try extending a word you already found. Keep your eyes on the tiles next to its last letter.' : drill ? `Find as many words as you can. A ${target.length}-letter word from your review queue is on this board.` : 'Find words of three or more letters. Connect neighboring tiles diagonally or straight, using each tile once per word.';
   drawBoard(); controls(true); tick();
-  setStatus('Ready. Swipe across tiles and lift to submit, or type a word.');
+  const openingFocus = round.guided && !drill && !strategyCheck;
+  setStatus(openingFocus
+    ? 'Round focus: Find a short word, then scan the tiles touching its last letter for an extension.'
+    : 'Ready. Swipe across tiles and lift to submit, or type a word.');
   if (matchMedia('(pointer:fine)').matches) $('guess').focus();
 }
-function clear() { selection = []; $('guess').value = ''; paint(); }
+function clear() { clearStrategyCue(); selection = []; $('guess').value = ''; paint(); }
 function submit(event) {
   event.preventDefault();
   if (pausedMove) return;
@@ -296,6 +301,7 @@ function submit(event) {
   animateFeedback(tag,{opacity:[.45,1],transform:['translateY(5px)','translateY(0)']},190);
   clear();
   setStatus(`${round.found.size} found${word === round.target ? ' · Review word found!' : ''}`);
+  offerExtensionNudge(round.submissions.at(-1));
 }
 function familiarity(word) {
   if (common.has(word) || (word.endsWith('s') && common.has(word.slice(0,-1)))) return 2;
@@ -328,9 +334,10 @@ function finish(timed) {
   round.finished = true;
   const now = Date.now();
   const extensions = extensionStats(solutions,round.found);
+  const strategySuccess = Boolean(round.strategyCheck && !round.hadPause && foundExtensionUnaided(round.submissions));
   const practiced = new Set((history.sessions || []).flatMap(s => (s.lessons || []).map(l => l.kind)));
   const transferred = new Set();
-  if (!round.target && practiced.size) {
+  if (!round.target && !round.strategyNudge && !round.hadPause && practiced.size) {
     round.submissions.forEach((entry,i) => {
       for (const base of round.submissions.slice(0,i)) {
         if (base.input !== 'tiles' || entry.input !== 'tiles') continue;
@@ -340,7 +347,7 @@ function finish(timed) {
     });
   }
   history.sessions = [...(history.sessions || []), {board:[...board], startedAt:round.startedAt,
-    endedAt:now, guided:round.guided, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, extensions, transferred:[...transferred]}].slice(-100);
+    endedAt:now, guided:round.guided, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, extensions, strategyNudge:round.strategyNudge, strategyCheck:round.strategyCheck, strategySuccess, transferred:[...transferred]}].slice(-100);
   missed = [...solutions.keys()].filter(word => !round.found.has(word)).sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
   for (const word of round.found) {
     if (history.words[word]) {
@@ -364,10 +371,12 @@ function finish(timed) {
   try { localStorage.setItem(storageKey,JSON.stringify(history)); } catch { storageAvailable = false; }
   refreshProgress(); controls(false); clear();
   $('reviewTitle').textContent = `${round.found.size} found · ${missed.length} missed`;
-  $('review').textContent = '';
+  $('review').textContent = strategySuccess
+    ? 'You extended a word on your own on this fresh board.' : '';
   if (transferred.size) $('review').textContent += ' Moves used unaided on this board: '+[...transferred].map(k=>lessonNames[k]).join(', ')+'.';
   prepareSecondLook();
-  setStatus(timed ? 'Time’s up. Review the board.' : 'Round finished. Review the board.');
+  setStatus(strategySuccess ? 'You spotted an extension on your own.' :
+    timed ? 'Time’s up. Review the board.' : 'Round finished. Review the board.');
 }
 $('start').onclick = () => start(false);
 $('drill').onclick = () => start(true);
