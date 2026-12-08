@@ -264,6 +264,7 @@ function start(drill) {
   round = {guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), finished:false};
   selection = []; missed = []; visible = 0; replay = '';
   $('trace').querySelector('polyline').removeAttribute('points');
+  $('score').textContent='0';
   $('found').replaceChildren(); $('misses').replaceChildren(); $('more').hidden = true;
   $('mode').textContent = drill ? 'Targeted drill' : 'Timed round';
   $('reviewTitle').textContent = drill ? 'Your drill' : 'Round in progress';
@@ -284,6 +285,8 @@ function submit(event) {
   if (round.found.has(word)) { setStatus(`Already found ${word.toUpperCase()}.`); clear(); return; }
   if (!solutions.has(word)) { setStatus('Use at least three letters from connected tiles and try a word in the practice dictionary.'); return; }
   round.found.add(word);
+  $('score').textContent=String(round.found.size);
+  animateFeedback($('score'),{opacity:[.55,1]},160);
   round.submissions.push({word, elapsedMs:Date.now()-round.startedAt-round.pausedMs,
     path:selection.length && selection.map(i => board[i]).join('') === word ? [...selection] : solutions.get(word),
     input:selection.length ? 'tiles' : 'typed'});

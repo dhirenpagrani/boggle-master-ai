@@ -31,24 +31,58 @@ h2 svg,.settings svg{color:var(--mint)}
 @media(max-width:410px){.toolbar button{padding:9px 10px}.toolbar button svg{width:14px;height:14px}.settings{gap:8px}.settings label{gap:5px}.tile small{right:5px;top:4px}.grid{gap:6px}}
 @media(prefers-reduced-motion:no-preference){.tile{transition:background-color .12s,border-color .12s}}
 .guide-option{display:flex;align-items:center;gap:8px;margin:10px 0}.guide-option input{flex:none;width:18px;height:18px}.tile.dead-end{outline:3px solid #ff998a}.tile.suggested{outline:3px dashed #fcda77}#guidance{padding:12px;margin:10px 0;border:1px solid #fcda77;border-radius:10px}#guidance p{margin-top:0;color:#fff}
+/* The board and its controls share a fixed order on every screen. */
+:root{--mint:#ffb3a0;--muted:#b9c5dd;--panel:#172642;background:#10192e;color:#fff5df}
+body{background:radial-gradient(ellipse at top,#273957,#10192e 68%)}
+main{max-width:900px;padding:clamp(14px,4vw,36px)}
+header{margin:0 0 12px}h1{font:700 clamp(1.7rem,5vw,2.6rem)/1.1 Georgia,serif;letter-spacing:-.04em}
+.panel{border-color:#3b4a66;border-radius:16px;box-shadow:0 12px 30px #090e20a0}
+.stats{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;border-color:#3b4a66;margin-bottom:8px}
+#clock,#score{color:#fff5df}.word-tally{text-align:right;font-size:.86rem}.word-tally strong{font-size:1.1rem}
+button,input,select{background:#223451;border-color:#52627c}
+.primary{background:#ffb3a0;color:#301712}
+#form{max-width:420px;margin:0 auto;gap:5px}
+#guess{text-transform:uppercase;letter-spacing:.12em;font-weight:800;background:#101b32;color:#fff5df}
+#guess::placeholder{text-transform:none;letter-spacing:normal;font-weight:400;color:#acb9d3}
+.board-wrap{max-width:420px;margin:10px auto}
+.grid{max-width:none;gap:7px}
+.tile{color:#23283c;background:#fff1d5;border-color:#e6cda1;border-radius:10px;box-shadow:inset 0 -4px #d6ba8d;font-weight:850;font-size:clamp(1.35rem,6vw,2.4rem);transition:none}
+.tile.active{color:#38180e;background:#ffb3a0;border-color:#ffd1bf;box-shadow:inset 0 2px #a7543e60}
+.tile.dead-end{outline:3px solid #ffab50;outline-offset:-3px}
+.tile.suggested{outline:3px dashed #ffe17a;outline-offset:1px}
+#trace{opacity:.7}#trace polyline{stroke:#e0523d;stroke-width:4}
+.feedback-strip{min-height:5.2rem;margin:0 auto;max-width:420px}
+#status{min-height:0;margin:5px 0;font-size:.88rem}
+#guidance{margin:0;padding:6px 8px;border:1px solid #d8a658;background:#242d44;display:flex;gap:8px;align-items:center}
+#guidance p{margin:0;font-size:.86rem;flex:1;line-height:1.3}
+#resumeGuide{padding:7px 9px}
+.toolbar{margin-top:6px}#lessonBox p{margin:6px 0}
+.play-settings{margin:12px 0;color:var(--muted)}
+.play-settings summary{cursor:pointer;padding:7px 0}
+.settings{margin:4px 0 8px}.guide-option{margin:0}
+#found{margin-top:10px}.tag{background:#2c3c59;color:#fff5df}
+@media(max-width:480px){.panel{padding:11px}.tile{border-radius:8px}.stats{font-size:.84rem}.toolbar button{min-height:44px}}
 </style>
 <main>
-<header><h1>Boggle Master AI</h1><p>Play a timed round, replay the words you missed, then find them on fresh boards.</p></header>
+<header><h1>Boggle Master AI</h1></header>
 <div class="layout">
 <section class="panel" aria-label="Round">
-<div class="stats"><span id="mode">Practice board</span><strong id="clock">3:00</strong></div>
+<div class="stats"><span id="mode">Practice board</span><strong id="clock">3:00</strong><span class="word-tally"><strong id="score">0</strong> words</span></div>
+<form id="form"><input id="guess" aria-label="Word" placeholder="Swipe or type a word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button></form>
+<div class="board-wrap"><div id="grid" class="grid" aria-label="Letter board"></div><svg id="trace" aria-hidden="true"><polyline></polyline></svg></div>
+
+<div class="feedback-strip"><section id="guidance" hidden><p role="status" id="guidanceText"></p><button id="resumeGuide" class="primary">Continue</button></section>
+<p id="status" role="status">Loading dictionary…</p>
+</div>
+<section id="lessonBox" hidden><p id="lessonPrompt" aria-live="polite"></p><button class="primary" id="practice">Find one more</button> <button id="hint" hidden>Give me a clue</button> <button id="nextRound">Next round</button></section>
+<div class="toolbar"><button id="start" class="primary" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <polygon points="6 3 20 12 6 21 6 3" /> </svg>Start round</button><button id="drill" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <circle cx="12" cy="12" r="6" /> <circle cx="12" cy="12" r="2" /> </svg>Start targeted drill</button><button id="finish" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> </svg>Finish</button></div>
+<details class="play-settings" id="playSettings"><summary>Game settings</summary>
 <div class="settings">
 <label for="duration"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" /> </svg>Timer <select id="duration" disabled><option value="60">60 sec</option><option value="120">120 sec</option><option value="180" selected>180 sec</option></select></label>
 <label for="size"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /> <path d="M9 3v18" /> <path d="M15 3v18" /> </svg>Board <select id="size" disabled><option value="3">3 × 3</option><option value="4" selected>4 × 4</option><option value="5">5 × 5</option></select></label>
-</div>
 <label class="guide-option"><input type="checkbox" id="guided" checked> Pause on dead ends</label>
-<div class="toolbar"><button id="start" class="primary" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <polygon points="6 3 20 12 6 21 6 3" /> </svg>Start round</button><button id="drill" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <circle cx="12" cy="12" r="6" /> <circle cx="12" cy="12" r="2" /> </svg>Start targeted drill</button><button id="finish" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> </svg>Finish</button></div>
-<section id="lessonBox" hidden><p id="lessonPrompt" aria-live="polite"></p><button class="primary" id="practice">Find one more</button> <button id="hint" hidden>Give me a clue</button> <button id="nextRound">Next round</button></section>
-<div class="board-wrap"><div id="grid" class="grid" aria-label="Letter board"></div><svg id="trace" aria-hidden="true"><polyline></polyline></svg></div>
-
-<section id="guidance" hidden><p role="status" id="guidanceText"></p><button id="resumeGuide" class="primary">Continue</button></section>
-<form id="form"><input id="guess" aria-label="Word" placeholder="Swipe or type a word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button></form>
-<p id="status" role="status">Loading dictionary…</p>
+</div>
+</details>
 <div id="found" aria-label="Words found"></div>
 </section>
 <aside class="panel">
@@ -64,7 +98,7 @@ h2 svg,.settings svg{color:var(--mint)}
 <script src="words.js"></script>
 <script src="familiar.js"></script>
 <script async src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js"></script>
-<script src="coach.js?v=swipe-guide-1"></script>
+<script src="coach.js?v=tabletop-1"></script>
 <script src="lessons.js?v=second-look-1"></script>
 <script src="swipe-guide.js?v=1"></script>
 <script>init().catch(() => setStatus('The dictionary could not load. Try an up-to-date Safari, Chrome, or Firefox.'));</script>
