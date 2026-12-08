@@ -1,18 +1,26 @@
 'use strict';
 let pausedMove = null;
 let resumePath = [];
+let recoveryTile;
+function clearRecoveryCue() {
+  if (recoveryTile !== undefined) grid.children[recoveryTile]?.classList.remove('suggested');
+  recoveryTile=undefined;
+}
+function tileName(i) {
+  return board[i].toUpperCase()+' in row '+(Math.floor(i/round.size)+1)+', column '+(i%round.size+1);
+}
 function possibleMove(path) {
   const prefix = path.map(i => board[i]).join('');
   // A word may have several routes. Check continuation from the actual tiles.
   for (const word of solutions.keys()) {
-    if (round.found.has(word) || !word.startsWith(prefix)) continue;
+    if (word === round.demoWord || round.found.has(word) || !word.startsWith(prefix)) continue;
     const route = continueFrom(word,path,board,neighbors);
     if (route) return {word,route};
   }
   return null;
 }
 function checkDirection() {
-  if (!round.guided || round.finished || selection.length < 2 || possibleMove(selection)) return;
+  if (!round.guided || round.finished || round.opening || selection.length < 2 || possibleMove(selection)) return;
   tick();
   if (round.finished) return;
   const bad = selection.at(-1);
@@ -20,11 +28,15 @@ function checkDirection() {
   const alternative = possibleMove(prefix);
   const name = selection.map(i=>board[i]).join('').toUpperCase();
   const kept = prefix.map(i=>board[i]).join('').toUpperCase();
-  const next = alternative?.route[prefix.length];
-  const advice = next !== undefined ? 'From '+kept+', try the outlined '+board[next].toUpperCase()+'.'
+  clearRecoveryCue();
+  const restart = !alternative && [...solutions.entries()].find(([word]) =>
+    word !== round.demoWord && !round.found.has(word) && familiarity(word));
+  const next = alternative ? alternative.route[prefix.length] : restart?.[1][0];
+  const advice = next !== undefined
+    ? (alternative ? 'Keep '+kept+'. Move to '+tileName(next)+'.' : 'Start again at '+tileName(next)+'.')
     : alternative ? 'You can submit '+kept+' here.' : 'Try starting on another tile.';
   round.hadPause = true;
-  pausedMove = {at:Date.now(),prefix:alternative ? prefix : []};
+  pausedMove = {at:Date.now(),prefix:alternative ? prefix : [],next};
   grid.children[bad].classList.add('dead-end');
   if (next !== undefined) grid.children[next].classList.add('suggested');
   $('guidance').hidden=false;
@@ -32,22 +44,26 @@ function checkDirection() {
   for (const id of ['guess','clear','submit']) $(id).disabled=true;
 }
 function resetGuide() {
-  pausedMove=null; resumePath=[]; $('guidance').hidden=true;
+  clearRecoveryCue(); pausedMove=null; resumePath=[]; $('guidance').hidden=true;
   for (const tile of grid.children) tile.classList.remove('dead-end','suggested');
 }
 function resumeGuide() {
   if (!pausedMove) return;
   const wait=Date.now()-pausedMove.at;
-  const prefix=pausedMove.prefix;
+  const {prefix,next}=pausedMove;
   round.ends+=wait;
   round.pausedMs+=wait;
   resetGuide();
+  recoveryTile=next;
+  if (next !== undefined) grid.children[next].classList.add('suggested');
   resumePath=prefix;
   selection=[...prefix];
   $('guess').value=prefix.map(i=>board[i]).join('');
   paint(selection);
   for (const id of ['guess','clear','submit']) $(id).disabled=false;
-  setStatus(prefix.length ? 'Continue from the last highlighted tile, or start a new swipe.' : 'Try a new swipe.');
+  setStatus(prefix.length && next !== undefined
+    ? 'Touch '+tileName(prefix.at(-1))+' and slide to '+tileName(next)+'.'
+    : next !== undefined ? 'Start at '+tileName(next)+'.' : 'Enter the retained word or start a new swipe.');
 }
 $('resumeGuide').onclick=resumeGuide;
 

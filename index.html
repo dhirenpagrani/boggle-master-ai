@@ -63,23 +63,31 @@ button,input,select{background:#223451;border-color:#52627c}
 #found{margin-top:10px}.tag{background:#2c3c59;color:#fff5df}
 @media(max-width:480px){.panel{padding:11px}.tile{border-radius:8px}.stats{font-size:.84rem}.toolbar button{min-height:44px}}
 .tile.strategy-cue{outline:3px dashed #ffb3a0;outline-offset:1px}
+.duration-options{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 8px}.duration-options button{min-height:42px;padding:5px}.duration-options button[aria-pressed=true]{color:#231710;background:#ffb3a0;border-color:#ffb3a0}.duration-options button:disabled[aria-pressed=true]{opacity:.8}#openingControls button{padding:5px 8px;font-size:.86rem}
 </style>
 <main>
 <header><h1>Boggle Master AI</h1></header>
 <div class="layout">
 <section class="panel" aria-label="Round">
 <div class="stats"><span id="mode">Practice board</span><strong id="clock">3:00</strong><span class="word-tally"><strong id="score">0</strong> words</span></div>
+<div class="duration-options" role="group" aria-label="Round length">
+<button type="button" data-seconds="60" aria-pressed="false" disabled>1 min</button>
+<button type="button" data-seconds="120" aria-pressed="false" disabled>2 min</button>
+<button type="button" data-seconds="180" aria-pressed="true" disabled>3 min</button>
+<select id="duration" hidden><option value="60">1 min</option><option value="120">2 min</option><option value="180" selected>3 min</option></select>
+</div>
 <form id="form"><input id="guess" aria-label="Word" placeholder="Swipe or type a word" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="submit" type="submit" disabled>Enter</button><button id="clear" type="button" disabled>Clear</button></form>
 <div class="board-wrap"><div id="grid" class="grid" aria-label="Letter board"></div><svg id="trace" aria-hidden="true"><polyline></polyline></svg></div>
 
 <div class="feedback-strip"><section id="guidance" hidden><p role="status" id="guidanceText"></p><button id="resumeGuide" class="primary">Continue</button></section>
 <p id="status" role="status">Loading dictionary…</p>
+<div id="openingControls" hidden><button id="openingNext">Next tile</button> <button id="openingReveal">Show full path</button></div>
 </div>
 <section id="lessonBox" hidden><p id="lessonPrompt" aria-live="polite"></p><button class="primary" id="practice">Find one more</button> <button id="hint" hidden>Give me a clue</button> <button id="nextRound">Next round</button></section>
-<div class="toolbar"><button id="start" class="primary" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <polygon points="6 3 20 12 6 21 6 3" /> </svg>Start round</button><button id="drill" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <circle cx="12" cy="12" r="6" /> <circle cx="12" cy="12" r="2" /> </svg>Start targeted drill</button><button id="finish" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> </svg>Finish</button></div>
+<div class="toolbar"><button id="start" class="primary" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <polygon points="6 3 20 12 6 21 6 3" /> </svg><span id="startText">Preview 3-minute round</span></button><button id="drill" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <circle cx="12" cy="12" r="6" /> <circle cx="12" cy="12" r="2" /> </svg>Start targeted drill</button><button id="finish" disabled><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> </svg>Finish</button></div>
 <details class="play-settings" id="playSettings"><summary>Game settings</summary>
 <div class="settings">
-<label for="duration"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" /> </svg>Timer <select id="duration" disabled><option value="60">60 sec</option><option value="120">120 sec</option><option value="180" selected>180 sec</option></select></label>
+
 <label for="size"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /> <path d="M9 3v18" /> <path d="M15 3v18" /> </svg>Board <select id="size" disabled><option value="3">3 × 3</option><option value="4" selected>4 × 4</option><option value="5">5 × 5</option></select></label>
 <label class="guide-option"><input type="checkbox" id="guided" checked> Pause on dead ends</label>
 </div>
@@ -99,8 +107,8 @@ button,input,select{background:#223451;border-color:#52627c}
 <script src="words.js"></script>
 <script src="familiar.js"></script>
 <script async src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js"></script>
-<script src="coach.js?v=strategy-1"></script>
+<script src="coach.js?v=opening-1"></script>
 <script src="lessons.js?v=second-look-1"></script>
-<script src="swipe-guide.js?v=strategy-1"></script>
+<script src="swipe-guide.js?v=opening-1"></script>
 <script>init().catch(() => setStatus('The dictionary could not load. Try an up-to-date Safari, Chrome, or Firefox.'));</script>
 </html>
