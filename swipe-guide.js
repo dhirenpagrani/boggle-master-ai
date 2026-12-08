@@ -35,12 +35,17 @@ function checkDirection() {
   const advice = next !== undefined
     ? (alternative ? 'Keep '+kept+'. Move to '+tileName(next)+'.' : 'Start again at '+tileName(next)+'.')
     : alternative ? 'You can submit '+kept+' here.' : 'Try starting on another tile.';
+  if (round.found.has(selection.map(i=>board[i]).join(''))) return;
   round.hadPause = true;
   pausedMove = {at:Date.now(),prefix:alternative ? prefix : [],next};
   grid.children[bad].classList.add('dead-end');
   if (next !== undefined) grid.children[next].classList.add('suggested');
   $('guidance').hidden=false;
   $('guidanceText').textContent='Paused. '+name+' has no available new word on this path. '+advice;
+  (round.pauses ||= []).push({
+    attempt:[...selection], next, message:$('guidanceText').textContent,
+    elapsedMs:Math.max(0,Date.now()-round.startedAt-round.pausedMs)
+  });
   for (const id of ['guess','clear','submit']) $(id).disabled=true;
 }
 function resetGuide() {
@@ -87,14 +92,17 @@ function crossedCenters(from,to,centers) {
 
 function clearStrategyCue() {
   grid.querySelector('.strategy-cue')?.classList.remove('strategy-cue');
+  $('strategyNext').hidden=true;
 }
 
 function offerExtensionNudge(entry) {
   if (!round.guided || round.target || round.strategyCheck || round.strategyNudge || entry.input !== 'tiles') return;
   for (const word of solutions.keys()) {
     if (word === entry.word || round.found.has(word) || !word.startsWith(entry.word) || !familiarity(word)) continue;
-    if (!continueFrom(word,entry.path,board,neighbors)) continue;
-    round.strategyNudge = {base:entry.word};
+    const route=continueFrom(word,entry.path,board,neighbors);
+    if (!route) continue;
+    round.strategyNudge = {base:entry.word, path:entry.path, next:route[entry.path.length]};
+    $('strategyNext').hidden=false;
     const lastTile = grid.children[entry.path.at(-1)];
     lastTile.classList.add('strategy-cue');
     animateFeedback(lastTile,{opacity:[1,.7,1]},480);
@@ -108,3 +116,17 @@ function foundExtensionUnaided(entries) {
     entries.slice(0,index).some(base => base.input === 'tiles' && base.path.length < entry.path.length &&
       base.path.every((tile,i) => entry.path[i] === tile)));
 }
+
+$('strategyNext').onclick=()=>{
+  const nudge=round?.strategyNudge;
+  if (!nudge || pausedMove || round.finished) return;
+  clearRecoveryCue();
+  recoveryTile=nudge.next;
+  grid.children[recoveryTile].classList.add('suggested');
+  resumePath=[...nudge.path];
+  selection=[...nudge.path];
+  $('guess').value=nudge.base;
+  paint(selection);
+  $('strategyNext').hidden=true;
+  setStatus('Touch '+tileName(nudge.path.at(-1))+' and slide to '+tileName(recoveryTile)+'.');
+};
