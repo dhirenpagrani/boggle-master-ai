@@ -75,6 +75,9 @@ dialog::backdrop{background:#142a23b0}
 #planWords button,#planPauses button{font-size:.8rem;padding:4px 6px;min-height:34px}
 #planWords .plan-found{border-color:#568b70}
 #planFilter{width:min(100%,180px);border:1px solid var(--line);border-radius:8px;padding:6px}
+.live-playtest header h1{font-size:1.85rem}
+.live-playtest .duration-options,.live-playtest #settingsJump,.live-playtest #playSettings,.live-playtest #progressDetails,.live-playtest #lastRound{display:none!important}
+.live-playtest .tile.suggested{box-shadow:inset 0 -3px #c99b44,0 0 0 2px #fff4bc}
 </style>
 </head>
 <body>
@@ -121,9 +124,13 @@ dialog::backdrop{background:#142a23b0}
 <script src="words.js"></script>
 <script src="familiar.js"></script>
 <script async src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js"></script>
-<script src="coach.js?v=board-recovery-1"></script>
+<script>
+const LIVE_COACH_PREVIEW=new URLSearchParams(location.search).get('play')==='live-coach';
+if (LIVE_COACH_PREVIEW) document.body.classList.add('live-playtest');
+</script>
+<script src="coach.js?v=live-coach-1"></script>
 <script src="lessons.js?v=play-first-1"></script>
-<script src="swipe-guide.js?v=board-recovery-1"></script>
+<script src="swipe-guide.js?v=live-coach-1"></script>
 <script src="round-plan.js?v=1"></script>
 <script>init().catch(() => setStatus('The board could not load. Try reloading this page.'));</script>
 </body>

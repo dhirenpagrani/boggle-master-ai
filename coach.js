@@ -53,7 +53,8 @@ function solve(board, trie, neighbors = neighborMap(Math.sqrt(board.length))) {
   board.forEach((_, i) => visit(i, trie, 0, []));
   return result;
 }
-const storageKey = 'boggle-master-coach-v1';
+const livePreview=typeof LIVE_COACH_PREVIEW !== 'undefined' && LIVE_COACH_PREVIEW;
+const storageKey = livePreview ? 'boggle-live-playtest-v1' : 'boggle-master-coach-v1';
 let history = {rounds:[], words:{}};
 let storageAvailable = true;
 try {
@@ -190,10 +191,17 @@ let swipePointer = null;
 const grid = $('grid');
 let fingerPoint, centers;
 function swipeTile(event) {
-  if (pausedMove) return;
+  if (pausedMove && !livePreview) return;
   const to={x:event.clientX,y:event.clientY};
-  for (const i of crossedCenters(fingerPoint,to,centers)) selectTile(i);
+  const crossings=crossedCenters(fingerPoint,to,centers);
   fingerPoint=to;
+  for (const i of crossings) {
+    if (pausedMove && i!==pausedMove.next) continue;
+    if (!takeRecoveryTile(i)) continue;
+    resumePath=[];
+    selectTile(i);
+    if (pausedMove) break;
+  }
 }
 grid.addEventListener('pointerdown', event => {
   if (event.pointerType === 'mouse' || swipePointer !== null || !round || (round.finished && !extraActive)) return;
@@ -272,6 +280,10 @@ function start(drill) {
     solutions = solve(board,trie,neighbors);
     if (solutions.size >= minimumWords) break;
   }
+  if (livePreview) {
+    board=['c','a','r','m','n','o','e','x','t','i','s','h','p','l','a','y'];
+    solutions=solve(board,trie,neighbors);
+  }
   const strategyCheck = !drill && !$('guided').checked;
   round = {strategyCheck, guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), pauses:[], finished:false};
   selection = []; missed = []; visible = 0; replay = '';
@@ -325,7 +337,7 @@ function beginTimer() {
   round.ends=round.startedAt+round.duration*1000;
   $('mode').textContent=round.target ? 'Practice' : round.guided ? 'Coaching on' : 'Playing';
   updateStartLabel(); controls(true); tick();
-  setStatus('Ready. Swipe across tiles and lift to submit, or type a word.');
+  setStatus(livePreview ? 'Try C → A → R → E → X, then follow gold.' : 'Ready. Swipe across tiles and lift to submit, or type a word.');
   if (matchMedia('(pointer:fine)').matches) $('guess').focus();
 }
 function clear() { clearStrategyCue(); selection = []; $('guess').value = ''; paint(); }
@@ -442,6 +454,18 @@ function finish(timed) {
     ? 'You extended a word on your own on this fresh board.' : '';
   if (transferred.size) $('review').textContent += ' Moves used unaided on this board: '+[...transferred].map(k=>lessonNames[k]).join(', ')+'.';
   prepareSecondLook();
+  if (livePreview) {
+    $('practice').hidden=true;
+    const pause=round.pauses?.[0];
+    if (pause) {
+      const kept=pause.attempt.slice(0,-1);
+      $('lessonPrompt').textContent=round.found.size+' words · '+(pause.outcome==='followed'
+        ? 'You recovered by continuing from the gold tile.' : 'One coaching move was offered.');
+      paint(pause.next===undefined ? kept : [...kept,pause.next]);
+    } else {
+      $('lessonPrompt').textContent=round.found.size+' words · No coaching pause this round.';
+    }
+  }
   $('lastRound').hidden=false;
   updateUndo();
   setStatus(strategySuccess ? 'You spotted an extension on your own.' :
@@ -508,6 +532,7 @@ async function init() {
     typeof FAMILIAR_DATA === 'undefined' ? [] : unpack(FAMILIAR_DATA).catch(() => [])
   ]);
   familiar = new Set(familiarWords);
+  if (livePreview) words.push('cares');
   trie = makeTrie(new Set([...words,...common,...extensionFamilies.flat()]));
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey + '-settings'));
@@ -516,8 +541,14 @@ async function init() {
     if ([3,4,5].includes(saved?.size)) $('size').value = saved.size;
     if ([60,120,180].includes(saved?.duration)) $('duration').value = saved.duration;
   } catch {}
+  if (livePreview) {
+    $('size').value='4';
+    $('duration').value='60';
+    $('guided').checked=true;
+    $('openingDemo').checked=false;
+  }
   applySettings(); controls(false);
   $('lastRound').hidden=!(history.sessions || []).length;
-  setStatus('Swipe across neighboring letters, then lift to submit.');
+  setStatus(livePreview ? 'Try C → A → R → E → X to see the coach. Follow gold to keep going.' : 'Swipe across neighboring letters, then lift to submit.');
 }
 window.addEventListener('resize',() => paint(replay ? solutions.get(replay) : selection));

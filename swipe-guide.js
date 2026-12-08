@@ -9,10 +9,11 @@ function clearRecoveryCue() {
 function tileName(i) {
   return board[i].toUpperCase()+' in row '+(Math.floor(i/round.size)+1)+', column '+(i%round.size+1);
 }
-function possibleMove(path) {
+function possibleMove(path, familiarExtension = false) {
   const prefix = path.map(i => board[i]).join('');
   // A word may have several routes. Check continuation from the actual tiles.
   for (const word of solutions.keys()) {
+    if (familiarExtension && (word === prefix || !familiarity(word))) continue;
     if (word === round.demoWord || round.found.has(word) || !word.startsWith(prefix)) continue;
     const route = continueFrom(word,path,board,neighbors);
     if (route) return {word,route};
@@ -25,12 +26,14 @@ function checkDirection() {
   if (round.finished) return;
   const bad = selection.at(-1);
   const prefix = selection.slice(0,-1);
-  const alternative = possibleMove(prefix);
+  if (livePreview && (round.hadPause || prefix.length<3)) return;
+  const alternative = possibleMove(prefix,livePreview);
+  if (livePreview && !alternative) return;
   clearRecoveryCue();
   const restart = !alternative && [...solutions.entries()].find(([word]) =>
     word !== round.demoWord && !round.found.has(word));
   const next = alternative ? alternative.route[prefix.length] : restart?.[1][0];
-  const advice = next === undefined ? 'Tap Keep word to submit it.' :
+  const advice = livePreview ? 'Slide to gold.' : next === undefined ? 'Tap Keep word to submit it.' :
     'Lift, then touch the gold '+board[next].toUpperCase()+'.';
   if (round.found.has(selection.map(i=>board[i]).join(''))) return;
   round.hadPause = true;
@@ -59,6 +62,7 @@ function resumeGuide(skip = false) {
   const next=skip ? undefined : pausedMove.next;
   round.ends+=wait;
   round.pausedMs+=wait;
+  if (livePreview) round.pauses.at(-1).outcome=skip ? 'skipped' : 'followed';
   resetGuide();
   recoveryTile=next;
   if (next !== undefined) grid.children[next].classList.add('suggested');
@@ -71,7 +75,7 @@ function resumeGuide(skip = false) {
 }
 function takeRecoveryTile(index) {
   if (!pausedMove) return true;
-  if (index !== pausedMove.next && index !== pausedMove.prefix.at(-1)) return false;
+  if (index !== pausedMove.next && (livePreview || index !== pausedMove.prefix.at(-1))) return false;
   resumeGuide();
   return true;
 }
@@ -106,7 +110,7 @@ function clearStrategyCue() {
 }
 
 function offerExtensionNudge(entry) {
-  if (!round.guided || round.target || round.strategyCheck || round.strategyNudge || entry.input !== 'tiles') return;
+  if (livePreview || !round.guided || round.target || round.strategyCheck || round.strategyNudge || entry.input !== 'tiles') return;
   for (const word of solutions.keys()) {
     if (word === entry.word || round.found.has(word) || !word.startsWith(entry.word) || !familiarity(word)) continue;
     const route=continueFrom(word,entry.path,board,neighbors);
