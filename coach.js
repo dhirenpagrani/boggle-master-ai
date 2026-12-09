@@ -419,6 +419,37 @@ function renderMisses() {
   }));
   $('more').hidden = missed.length <= visible;
 }
+function showTutorReview() {
+  const options = round.submissions.flatMap(entry => {
+    const extension = possibleMove(entry.path,true);
+    return extension ? [{entry,...extension}] : [];
+  });
+  options.sort((a,b) => (a.route.length-a.entry.path.length) - (b.route.length-b.entry.path.length));
+  const example = options[0];
+  const next = example || round.tutorPlan.find(move => !round.found.has(move.word));
+  const prompt = $('lessonPrompt');
+  const reveal = $('tutorReview');
+  const count = round.found.size+' found. ';
+  reveal.hidden = !next;
+  if (!next) {
+    prompt.textContent = count+'You found every word on this board.';
+    return;
+  }
+  if (example) {
+    paint(example.entry.path);
+    prompt.textContent = count+'Revisit '+example.entry.word.toUpperCase()+'. Could you have kept going from its last letter?';
+  } else {
+    prompt.textContent = count+'Try one more word from '+tileName(next.path[0])+'.';
+  }
+  reveal.onclick = () => {
+    paint(next.route || next.path);
+    const word = next.word.toUpperCase();
+    prompt.textContent = example
+      ? example.entry.word.toUpperCase()+' → '+word+'. Bank the short word, then retrace it and add the ending.'
+      : word+' follows the numbered path.';
+    reveal.hidden = true;
+  };
+}
 function finish(timed) {
   if (!round || round.finished) return;
   resetGuide();
@@ -468,8 +499,7 @@ function finish(timed) {
   prepareSecondLook();
   if (livePreview) {
     $('practice').hidden=true;
-    $('lessonPrompt').textContent=round.found.size+' found. '+(extensions.found
-      ? 'You found '+extensions.found+' word extensions.' : 'Next round, check the neighbors of the last letter after banking a word.');
+    showTutorReview();
   }
   $('lastRound').hidden=false;
   updateUndo();
@@ -537,7 +567,7 @@ async function init() {
     typeof FAMILIAR_DATA === 'undefined' ? [] : unpack(FAMILIAR_DATA).catch(() => [])
   ]);
   familiar = new Set(familiarWords);
-  trie = makeTrie(new Set([...words,...common,...extensionFamilies.flat()]));
+  trie = makeTrie(new Set([...words,...familiarWords,...common,...extensionFamilies.flat()]));
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey + '-settings'));
     if (typeof saved?.openingDemo === 'boolean') $('openingDemo').checked=saved.openingDemo;
