@@ -99,7 +99,7 @@ dialog::backdrop{background:#142a23b0}
 <button id="strategyNext" class="hint-button" type="button" hidden>Show next tile</button>
 <div id="openingControls" hidden><button id="openingNext">Next tile</button> <button id="openingReveal">Show full path</button></div>
 </div>
-<section id="lessonBox" hidden><p id="lessonPrompt" aria-live="polite"></p><div class="action-row"><button class="primary" id="practice">Practice one move</button><button id="hint" hidden>Show next tile</button><button id="nextRound">Play again</button></div></section>
+<section id="lessonBox" hidden><p id="lessonPrompt" aria-live="polite"></p><div class="action-row"><button class="primary" id="practice">Practice one move</button><button id="hint" hidden>Show next tile</button><button id="tutorReview" type="button" hidden>Show missed move</button><button id="nextRound">Play again</button></div></section>
 <div class="action-row"><button id="start" class="primary" disabled><span id="startText">Play · 1 min</span></button><button id="finish" hidden disabled>End round</button></div>
 <div id="historySettings"><button id="lastRound" class="text-button" hidden>Last round &amp; all words</button></div>
 <details id="playSettings"><summary>Game settings</summary><div class="settings">
@@ -128,9 +128,9 @@ dialog::backdrop{background:#142a23b0}
 const LIVE_COACH_PREVIEW=new URLSearchParams(location.search).get('play')==='live-coach';
 if (LIVE_COACH_PREVIEW) document.body.classList.add('live-playtest');
 </script>
-<script src="coach.js?v=free-play-1"></script>
+<script src="coach.js?v=board-feedback-1"></script>
 <script src="lessons.js?v=play-first-1"></script>
-<script src="swipe-guide.js?v=free-play-1"></script>
+<script src="swipe-guide.js?v=board-feedback-1"></script>
 <script src="round-plan.js?v=1"></script>
 <script>init().catch(() => setStatus('The board could not load. Try reloading this page.'));</script>
 </body>
