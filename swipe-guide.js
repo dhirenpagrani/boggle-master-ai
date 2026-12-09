@@ -26,14 +26,14 @@ function checkDirection() {
   if (round.finished) return;
   const bad = selection.at(-1);
   const prefix = selection.slice(0,-1);
-  if (livePreview && (round.hadPause || prefix.length<3)) return;
-  const alternative = possibleMove(prefix,livePreview);
+  const alternative = (livePreview && possibleMove(prefix,true)) || possibleMove(prefix);
   if (livePreview && !alternative) return;
   clearRecoveryCue();
   const restart = !alternative && [...solutions.entries()].find(([word]) =>
     word !== round.demoWord && !round.found.has(word));
   const next = alternative ? alternative.route[prefix.length] : restart?.[1][0];
-  const advice = livePreview ? 'Slide to gold.' : next === undefined ? 'Tap Keep word to submit it.' :
+  const advice = next === undefined ? 'That path ends here. Tap Keep word to bank '+alternative.word.toUpperCase()+'.' :
+    livePreview ? 'Slide to gold '+board[next].toUpperCase()+' to build '+(alternative?.word || restart[0]).toUpperCase()+'.' :
     'Lift, then touch the gold '+board[next].toUpperCase()+'.';
   if (round.found.has(selection.map(i=>board[i]).join(''))) return;
   round.hadPause = true;
@@ -50,6 +50,19 @@ function checkDirection() {
     elapsedMs:Math.max(0,Date.now()-round.startedAt-round.pausedMs)
   });
   for (const id of ['guess','clear','submit']) $(id).disabled=true;
+}
+
+function showTutorMove(entry) {
+  const extension = entry && possibleMove(entry.path,true);
+  const suggested = extension || round.tutorPlan.find(move => !round.found.has(move.word));
+  const banked = entry ? entry.word.toUpperCase()+' counts. ' : '';
+  if (!suggested) {
+    setStatus(banked+'You found every word on this board.');
+    return;
+  }
+  paint(extension?.route || suggested.path);
+  const word = suggested.word.toUpperCase();
+  setStatus(banked+(extension ? 'Repeat the path and extend it to '+word+'.' : 'Try '+word+' next. Swipe the numbered path.'));
 }
 function resetGuide() {
   clearRecoveryCue(); pausedMove=null; resumePath=[]; $('guidance').hidden=true;

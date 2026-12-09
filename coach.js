@@ -280,12 +280,9 @@ function start(drill) {
     solutions = solve(board,trie,neighbors);
     if (solutions.size >= minimumWords) break;
   }
-  if (livePreview) {
-    board=['c','a','r','m','n','o','e','x','t','i','s','h','p','l','a','y'];
-    solutions=solve(board,trie,neighbors);
-  }
   const strategyCheck = !drill && !$('guided').checked;
   round = {strategyCheck, guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), pauses:[], finished:false};
+  if (livePreview) round.tutorPlan=rankRoutes(board,solutions,size);
   selection = []; missed = []; visible = 0; replay = '';
   $('trace').querySelector('polyline').removeAttribute('points');
   $('score').textContent='0';
@@ -337,7 +334,8 @@ function beginTimer() {
   round.ends=round.startedAt+round.duration*1000;
   $('mode').textContent=round.target ? 'Practice' : round.guided ? 'Coaching on' : 'Playing';
   updateStartLabel(); controls(true); tick();
-  setStatus(livePreview ? 'Try C → A → R → E → X, then follow gold.' : 'Ready. Swipe across tiles and lift to submit, or type a word.');
+  if (livePreview) showTutorMove();
+  else setStatus('Ready. Swipe across tiles and lift to submit, or type a word.');
   if (matchMedia('(pointer:fine)').matches) $('guess').focus();
 }
 function clear() { clearStrategyCue(); selection = []; $('guess').value = ''; paint(); }
@@ -363,6 +361,12 @@ function submit(event) {
   if (word === round.demoWord) {clear();setStatus('Opening example already practiced. Try another word.');return;}
   if (round.found.has(word)) { setStatus(`Already found ${word.toUpperCase()}.`); clear(); return; }
   if (!solutions.has(word)) {
+    if (livePreview) {
+      clear();
+      showTutorMove();
+      setStatus((word.length < 3 ? 'Use at least three letters. ' : word.toUpperCase()+' isn’t playable here. ')+$('status').textContent);
+      return;
+    }
     if (word.length < 3) setStatus('Word too short. Use at least three letters.');
     else if (selection.length) setStatus('Word unavailable. Try a different ending.');
     else setStatus('Word unavailable on this board. Check the spelling and tile path.');
@@ -379,6 +383,10 @@ function submit(event) {
   $('found').prepend(tag);
   animateFeedback(tag,{opacity:[.45,1],transform:['translateY(5px)','translateY(0)']},190);
   clear();
+  if (livePreview) {
+    showTutorMove(round.submissions.at(-1));
+    return;
+  }
   setStatus(`${round.found.size} found${word === round.target ? ' · Review word found!' : ''}`);
   offerExtensionNudge(round.submissions.at(-1));
 }
@@ -456,11 +464,11 @@ function finish(timed) {
   prepareSecondLook();
   if (livePreview) {
     $('practice').hidden=true;
-    const pause=round.pauses?.[0];
+    const pause=round.pauses.at(-1);
     if (pause) {
       const kept=pause.attempt.slice(0,-1);
-      $('lessonPrompt').textContent=round.found.size+' words · '+(pause.outcome==='followed'
-        ? 'You recovered by continuing from the gold tile.' : 'One coaching move was offered.');
+      const followed=round.pauses.filter(move=>move.outcome==='followed').length;
+      $('lessonPrompt').textContent=round.found.size+' words · '+followed+' of '+round.pauses.length+' live corrections followed. Last correction shown.';
       paint(pause.next===undefined ? kept : [...kept,pause.next]);
     } else {
       $('lessonPrompt').textContent=round.found.size+' words · No coaching pause this round.';
@@ -532,7 +540,6 @@ async function init() {
     typeof FAMILIAR_DATA === 'undefined' ? [] : unpack(FAMILIAR_DATA).catch(() => [])
   ]);
   familiar = new Set(familiarWords);
-  if (livePreview) words.push('cares');
   trie = makeTrie(new Set([...words,...common,...extensionFamilies.flat()]));
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey + '-settings'));
@@ -549,6 +556,6 @@ async function init() {
   }
   applySettings(); controls(false);
   $('lastRound').hidden=!(history.sessions || []).length;
-  setStatus(livePreview ? 'Try C → A → R → E → X to see the coach. Follow gold to keep going.' : 'Swipe across neighboring letters, then lift to submit.');
+  setStatus(livePreview ? 'The tutor shows an opening path and gives you a next move after each word.' : 'Swipe across neighboring letters, then lift to submit.');
 }
 window.addEventListener('resize',() => paint(replay ? solutions.get(replay) : selection));
