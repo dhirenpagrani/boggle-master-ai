@@ -21,19 +21,17 @@ function possibleMove(path, familiarExtension = false) {
   return null;
 }
 function checkDirection() {
-  if (!round.guided || round.finished || round.opening || selection.length < 2 || possibleMove(selection)) return;
+  if (livePreview || !round.guided || round.finished || round.opening || selection.length < 2 || possibleMove(selection)) return;
   tick();
   if (round.finished) return;
   const bad = selection.at(-1);
   const prefix = selection.slice(0,-1);
-  const alternative = (livePreview && possibleMove(prefix,true)) || possibleMove(prefix);
-  if (livePreview && !alternative) return;
+  const alternative = possibleMove(prefix);
   clearRecoveryCue();
   const restart = !alternative && [...solutions.entries()].find(([word]) =>
     word !== round.demoWord && !round.found.has(word));
   const next = alternative ? alternative.route[prefix.length] : restart?.[1][0];
   const advice = next === undefined ? 'That path ends here. Tap Keep word to bank '+alternative.word.toUpperCase()+'.' :
-    livePreview ? 'Slide to gold '+board[next].toUpperCase()+' to build '+(alternative?.word || restart[0]).toUpperCase()+'.' :
     'Lift, then touch the gold '+board[next].toUpperCase()+'.';
   if (round.found.has(selection.map(i=>board[i]).join(''))) return;
   round.hadPause = true;
@@ -52,17 +50,23 @@ function checkDirection() {
   for (const id of ['guess','clear','submit']) $(id).disabled=true;
 }
 
-function showTutorMove(entry) {
-  const extension = entry && possibleMove(entry.path,true);
+function showTutorMove(entry, feedback = '') {
+  const extension = entry && entry.input === 'tiles' && possibleMove(entry.path,true);
   const suggested = extension || round.tutorPlan.find(move => !round.found.has(move.word));
-  const banked = entry ? entry.word.toUpperCase()+' counts. ' : '';
+  const banked = feedback || (entry ? entry.word.toUpperCase()+' counts. ' : '');
   if (!suggested) {
     setStatus(banked+'You found every word on this board.');
     return;
   }
-  paint(extension?.route || suggested.path);
-  const word = suggested.word.toUpperCase();
-  setStatus(banked+(extension ? 'Repeat the path and extend it to '+word+'.' : 'Try '+word+' next. Swipe the numbered path.'));
+  const path=extension?.route || suggested.path;
+  round.tutorHint={path, focus:extension ? entry.path.at(-1) : path[0], word:suggested.word, revealed:false};
+  $('strategyNext').textContent='Hint';
+  $('strategyNext').hidden=false;
+  const suffix=extension && suggested.word.slice(entry.word.length);
+  const prompt=extension
+    ? (['s','es'].includes(suffix) ? 'Can you make it plural from the same path?' : 'Can you extend it from the last letter?')
+    : 'Can you find another short word in a new part of the board?';
+  setStatus(banked+prompt);
 }
 function resetGuide() {
   clearRecoveryCue(); pausedMove=null; resumePath=[]; $('guidance').hidden=true;
@@ -145,6 +149,21 @@ function foundExtensionUnaided(entries) {
 }
 
 $('strategyNext').onclick=()=>{
+  if (livePreview) {
+    const hint=round?.tutorHint;
+    if (!hint || round.finished || selection.length || $('guess').value) return;
+    if (hint.revealed) {
+      clearStrategyCue();
+      paint(hint.path);
+      setStatus(hint.word.toUpperCase()+' follows the numbered path. Try it or keep exploring.');
+    } else {
+      grid.children[hint.focus].classList.add('strategy-cue');
+      hint.revealed=true;
+      $('strategyNext').textContent='Show path';
+      setStatus('Check the tiles around the outlined '+board[hint.focus].toUpperCase()+'.');
+    }
+    return;
+  }
   const nudge=round?.strategyNudge;
   if (!nudge || pausedMove || round.finished) return;
   clearRecoveryCue();
