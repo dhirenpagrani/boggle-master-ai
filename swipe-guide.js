@@ -62,10 +62,10 @@ function showTutorMove(entry, feedback = '') {
   round.tutorHint={path, focus:extension ? entry.path.at(-1) : path[0], word:suggested.word, revealed:false};
   $('strategyNext').textContent='Hint';
   $('strategyNext').hidden=false;
-  const suffix=extension && suggested.word.slice(entry.word.length);
+  const extra = extension && suggested.word.length - entry.word.length;
   const prompt=extension
-    ? (['s','es'].includes(suffix) ? 'Can you make it plural from the same path?' : 'Can you extend it from the last letter?')
-    : 'Can you find another short word in a new part of the board?';
+    ? 'Can you add '+extra+' '+(extra === 1 ? 'letter' : 'letters')+' after the last '+board[entry.path.at(-1)].toUpperCase()+'?'
+    : 'Try finding a '+suggested.word.length+'-letter word from '+tileName(path[0])+'.';
   setStatus(banked+prompt);
 }
 function resetGuide() {
