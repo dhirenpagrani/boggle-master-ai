@@ -359,12 +359,16 @@ function submit(event) {
     return;
   }
   if (word === round.demoWord) {clear();setStatus('Opening example already practiced. Try another word.');return;}
-  if (round.found.has(word)) { setStatus(`Already found ${word.toUpperCase()}.`); clear(); return; }
+  if (round.found.has(word)) {
+    clear();
+    if (livePreview) showTutorMove(round.submissions.find(entry=>entry.word===word), 'Already found '+word.toUpperCase()+'. ');
+    else setStatus(`Already found ${word.toUpperCase()}.`);
+    return;
+  }
   if (!solutions.has(word)) {
     if (livePreview) {
       clear();
-      showTutorMove();
-      setStatus((word.length < 3 ? 'Use at least three letters. ' : word.toUpperCase()+' isn’t playable here. ')+$('status').textContent);
+      showTutorMove(undefined,word.length < 3 ? 'Use at least three letters. ' : word.toUpperCase()+' isn’t playable here. ');
       return;
     }
     if (word.length < 3) setStatus('Word too short. Use at least three letters.');
@@ -464,15 +468,8 @@ function finish(timed) {
   prepareSecondLook();
   if (livePreview) {
     $('practice').hidden=true;
-    const pause=round.pauses.at(-1);
-    if (pause) {
-      const kept=pause.attempt.slice(0,-1);
-      const followed=round.pauses.filter(move=>move.outcome==='followed').length;
-      $('lessonPrompt').textContent=round.found.size+' words · '+followed+' of '+round.pauses.length+' live corrections followed. Last correction shown.';
-      paint(pause.next===undefined ? kept : [...kept,pause.next]);
-    } else {
-      $('lessonPrompt').textContent=round.found.size+' words · No coaching pause this round.';
-    }
+    $('lessonPrompt').textContent=round.found.size+' found. '+(extensions.found
+      ? 'You found '+extensions.found+' word extensions.' : 'Next round, check the neighbors of the last letter after banking a word.');
   }
   $('lastRound').hidden=false;
   updateUndo();
@@ -556,6 +553,6 @@ async function init() {
   }
   applySettings(); controls(false);
   $('lastRound').hidden=!(history.sessions || []).length;
-  setStatus(livePreview ? 'The tutor shows an opening path and gives you a next move after each word.' : 'Swipe across neighboring letters, then lift to submit.');
+  setStatus(livePreview ? 'Play freely. The tutor gives short prompts, and you can reveal a hint when you want one.' : 'Swipe across neighboring letters, then lift to submit.');
 }
 window.addEventListener('resize',() => paint(replay ? solutions.get(replay) : selection));
