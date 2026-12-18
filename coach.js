@@ -83,10 +83,11 @@ function sameFormat(round, {size,duration}) {
   return (round.size ?? 4) === size && (round.duration ?? 180) === duration;
 }
 function tick() {
-  if (!round || round.finished || round.opening || pausedMove) return;
+  if (!round || round.finished || round.opening || pausedMove || round.tutor?.pauseAt!=null) return;
   const remaining = Math.max(0, Math.ceil((round.ends - Date.now()) / 1000));
   $('clock').textContent = formatTime(remaining);
   if (!remaining) finish(true);
+  else if (livePreview) tutorTick();
 }
 function setStatus(text) { $('status').textContent = text; }
 function extensionStats(solution, found) {
@@ -115,6 +116,19 @@ function refreshProgress() {
   const last = complete.slice(-3);
   const average = last.length ? (last.reduce((sum,r) => sum+r.count,0)/last.length).toFixed(1) : '—';
   $('progress').textContent = complete.length ? `Best full round: ${best} words. Recent average: ${average} across ${last.length} full rounds.` : 'Finish a full round with these settings to set your baseline.';
+  if (livePreview) {
+    const profile=recentSkills();
+    const recentSessions=(history.sessions || []).filter(s=>s.timed && s.skills && !s.drill && sameFormat(s,settings()) && s.guided===$('guided').checked).slice(-5);
+    const independent=recentSessions.reduce((sum,s)=>sum+s.submissions.filter(e=>!e.assisted).length,0);
+    const seconds=recentSessions.reduce((sum,s)=>sum+s.duration,0);
+    const total=recentSessions.reduce((sum,s)=>sum+s.playable,0);
+    const pace=seconds ? (independent*60/seconds).toFixed(1)+' unassisted words/min · '+Math.round(100*independent/total)+'% of playable words across the last '+recentSessions.length+' full rounds.' : 'Finish a round to see your unassisted pace.';
+    $('progress').textContent=pace;
+    const stats=Object.entries(profile).filter(([,v])=>v.chances).map(([key,v])=>skillLabels[key]+' '+v.hits+'/'+v.chances);
+    stats.push(storageAvailable ? 'Saved on this browser' : 'Session only');
+    $('queue').textContent=stats.join(' · ');
+    return;
+  }
   const recent = complete.filter(r => r.extensions?.available).slice(-5);
   if (recent.length) {
     const found = recent.reduce((sum,r) => sum + r.extensions.found,0);
@@ -159,6 +173,7 @@ function drawBoard() {
     tile.setAttribute('aria-label', `${letter}, row ${1 + Math.floor(i / size)}, column ${1 + i % size}`);
     tile.addEventListener('click', event => {
       if (event.pointerType === 'touch' || event.pointerType === 'pen') return;
+      if (livePreview) resumeTutor();
       const wasPaused=Boolean(pausedMove);
       if (!takeRecoveryTile(i) || (wasPaused && i===selection.at(-1))) return;
       if (!round || (round.finished && !extraActive)) return;
@@ -207,6 +222,8 @@ grid.addEventListener('pointerdown', event => {
   if (event.pointerType === 'mouse' || swipePointer !== null || !round || (round.finished && !extraActive)) return;
   const first = event.target.closest('.tile');
   if (!first) return;
+  if (livePreview && extraActive) hideLesson();
+  if (livePreview) resumeTutor();
   const index=Number(first.dataset.index);
   if (!takeRecoveryTile(index)) return;
   fingerPoint={x:event.clientX,y:event.clientY};
@@ -218,7 +235,7 @@ grid.addEventListener('pointerdown', event => {
   swipePointer = event.pointerId;
   clearTimeout(replayTimer);
   clear();
-  if (extraActive && clueLevel && Number(event.target.closest('.tile').dataset.index) === clue.cue.at(-1)) {
+  if (extraActive && clue && clueLevel && Number(event.target.closest('.tile').dataset.index) === clue.cue.at(-1)) {
     selection = [...clue.cue];
     $('guess').value = selection.map(i => board[i]).join('');
     paint(selection);
@@ -251,6 +268,7 @@ function cancelSwipe(event) {
 grid.addEventListener('pointercancel',cancelSwipe);
 grid.addEventListener('lostpointercapture',cancelSwipe);
 function controls(active) {
+  document.body.classList.toggle('playing',active);
   for (const id of ['finish','guess','submit','clear']) $(id).disabled = !active;
   for (const id of ['size','duration','guided','openingDemo']) $(id).disabled = active;
   for (const button of document.querySelectorAll('.duration-options button')) button.disabled = active;
@@ -274,15 +292,16 @@ function start(drill) {
   const [family,...familyExtensions] = drill ? [] : pick(availableFamilies.length ? availableFamilies : extensionFamilies);
   const boardWord = target || pick(familyExtensions);
   neighbors = neighborMap(size);
+  const focus=livePreview && !drill && $('guided').checked ? trainingFocus() : undefined;
   const minimumWords = {3:12,4:32,5:50}[size];
   for (let i = 0; i < 30; i++) {
     board = makeBoard(boardWord,size,neighbors);
     solutions = solve(board,trie,neighbors);
-    if (solutions.size >= minimumWords) break;
+    if (solutions.size >= minimumWords && (!focus || hasPracticePair(focus))) break;
   }
   const strategyCheck = !drill && !$('guided').checked;
   round = {strategyCheck, guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), pauses:[], finished:false};
-  if (livePreview) round.tutorPlan=rankRoutes(board,solutions,size);
+  if (livePreview) beginTutor(focus);
   selection = []; missed = []; visible = 0; replay = '';
   $('trace').querySelector('polyline').removeAttribute('points');
   $('score').textContent='0';
@@ -334,7 +353,10 @@ function beginTimer() {
   round.ends=round.startedAt+round.duration*1000;
   $('mode').textContent=round.target ? 'Practice' : round.guided ? 'Coaching on' : 'Playing';
   updateStartLabel(); controls(true); tick();
-  if (livePreview) showTutorMove();
+  if (livePreview) {
+    round.tutor.nextCue=round.startedAt+6500;
+    showTutorMove();
+  }
   else setStatus('Ready. Swipe across tiles and lift to submit, or type a word.');
   if (matchMedia('(pointer:fine)').matches) $('guess').focus();
 }
@@ -360,6 +382,7 @@ function submit(event) {
   }
   if (word === round.demoWord) {clear();setStatus('Opening example already practiced. Try another word.');return;}
   if (round.found.has(word)) {
+    if (livePreview) recordAttempt(word,'repeat');
     clear();
     if (livePreview) showTutorMove(round.submissions.find(entry=>entry.word===word), 'Already found '+word.toUpperCase()+'. ');
     else setStatus(`Already found ${word.toUpperCase()}.`);
@@ -367,6 +390,7 @@ function submit(event) {
   }
   if (!solutions.has(word)) {
     if (livePreview) {
+      recordAttempt(word,'invalid');
       clear();
       showTutorMove(undefined,word.length < 3 ? 'Use at least three letters. ' : word.toUpperCase()+' isn’t playable here. ');
       return;
@@ -376,6 +400,7 @@ function submit(event) {
     else setStatus('Word unavailable on this board. Check the spelling and tile path.');
     return;
   }
+  if (livePreview) recordAttempt(word,'found');
   round.found.add(word);
   $('score').textContent=String(round.found.size);
   animateFeedback($('score'),{opacity:[.55,1]},160);
@@ -420,38 +445,39 @@ function renderMisses() {
   $('more').hidden = missed.length <= visible;
 }
 function showTutorReview() {
-  const options = round.submissions.flatMap(entry => {
-    const extension = possibleMove(entry.path,true);
-    return extension ? [{entry,...extension}] : [];
-  });
-  options.sort((a,b) => (a.route.length-a.entry.path.length) - (b.route.length-b.entry.path.length));
-  const example = options[0];
-  const next = example || round.tutorPlan.find(move => !round.found.has(move.word));
-  const prompt = $('lessonPrompt');
-  const reveal = $('tutorReview');
-  const count = round.found.size+' found. ';
-  reveal.hidden = !next;
-  if (!next) {
-    prompt.textContent = count+'You found every word on this board.';
-    return;
-  }
-  if (example) {
-    paint(example.entry.path);
-    prompt.textContent = count+'Revisit '+example.entry.word.toUpperCase()+'. Could you have kept going from its last letter?';
-  } else {
-    prompt.textContent = count+'Try one more word from '+tileName(next.path[0])+'.';
-  }
-  reveal.onclick = () => {
-    paint(next.route || next.path);
-    const word = next.word.toUpperCase();
-    prompt.textContent = example
-      ? example.entry.word.toUpperCase()+' → '+word+'. Bank the short word, then retrace it and add the ending.'
-      : word+' follows the numbered path.';
-    reveal.hidden = true;
+  const independent=round.submissions.filter(e=>!e.assisted).length;
+  const move=nextLesson();
+  const last=round.submissions.at(-1)?.elapsedMs || 0;
+  const finishTime=round.duration*1000-Math.max(0,round.ends-Date.now());
+  const gap=Math.floor((finishTime-last)/1000);
+  const summary=independent+' unassisted · '+(round.found.size-independent)+' helped';
+  $('lessonPrompt').textContent=summary+(gap>=6 ? ' · '+gap+'s without a new word at the end.' : '.');
+  $('tutorReview').hidden=!move;
+  $('practice').hidden=!move;
+  $('practice').textContent='Try it now';
+  if (!move) return;
+  $('lessonPrompt').textContent+=' '+lessonText(move);
+  markLesson(move);
+  $('tutorReview').onclick=()=>{
+    hideLesson();
+    paint(move.path);
+    $('lessonPrompt').textContent=summary+'. '+(move.base ? move.base.toUpperCase()+' → ' : '')+move.word.toUpperCase()+'. '+({
+      extend:'Check the last tile for another ending before moving on.',
+      reverse:'Check both directions on a short path.',
+      branch:'Keep the first two tiles and try a different ending.',
+      start:'Scan the neighbors of the first tile.'
+    })[move.kind];
+    $('tutorReview').hidden=true;
+  };
+  $('practice').onclick=()=>{
+    hideLesson();
+    $('tutorReview').hidden=true;
+    beginSecondLook(move);
   };
 }
 function finish(timed) {
   if (!round || round.finished) return;
+  if (livePreview) resumeTutor();
   resetGuide();
   round.finished = true;
   const now = Date.now();
@@ -469,7 +495,7 @@ function finish(timed) {
     });
   }
   history.sessions = [...(history.sessions || []), {board:[...board], startedAt:round.startedAt,
-    endedAt:now, guided:round.guided, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, demoWord:round.demoWord, pauses:round.pauses, extensions, strategyNudge:round.strategyNudge, strategyCheck:round.strategyCheck, strategySuccess, transferred:[...transferred]}].slice(-100);
+    endedAt:now, skills:round.tutor?.skills, attempts:round.tutor?.attempts, playable:solutions.size, focus:round.tutor?.focus, guided:round.guided, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, demoWord:round.demoWord, pauses:round.pauses, extensions, strategyNudge:round.strategyNudge, strategyCheck:round.strategyCheck, strategySuccess, transferred:[...transferred]}].slice(-100);
   missed = [...solutions.keys()].filter(word => word !== round.demoWord && !round.found.has(word)).sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
   for (const word of round.found) {
     if (history.words[word]) {
@@ -511,7 +537,7 @@ $('drill').onclick = () => start(true);
 $('finish').onclick = () => { tick(); finish(false); };
 $('more').onclick = () => { visible += 24; renderMisses(); };
 $('clear').onclick = () => {resumePath=[];clearRecoveryCue();clear();};
-$('guess').addEventListener('input', () => { selection = []; paint(); });
+$('guess').addEventListener('input', () => { if (livePreview) resumeTutor(); selection = []; paint(); });
 $('form').addEventListener('submit', submit);
 function updateStartLabel() {
   const {duration} = settings();
@@ -549,6 +575,7 @@ function applySettings() {
     button.setAttribute('aria-pressed',String(Number(button.dataset.seconds)===duration));
   }
   if (round && !round.finished) return;
+  if (livePreview && !round) setStatus($('guided').checked ? 'Swipe freely. If you get stuck, the clock pauses for a clue.' : 'Play without hints. Review one move after the round.');
   $('clock').textContent=formatTime(duration);
   if (round) return;
   board = makeBoard('',size);
@@ -575,14 +602,9 @@ async function init() {
     if ([3,4,5].includes(saved?.size)) $('size').value = saved.size;
     if ([60,120,180].includes(saved?.duration)) $('duration').value = saved.duration;
   } catch {}
-  if (livePreview) {
-    $('size').value='4';
-    $('duration').value='60';
-    $('guided').checked=true;
-    $('openingDemo').checked=false;
-  }
+  if (livePreview) { $('openingDemo').checked=false; $('resumeTutor').onclick=resumeTutor; }
   applySettings(); controls(false);
   $('lastRound').hidden=!(history.sessions || []).length;
-  setStatus(livePreview ? 'Play freely. The tutor gives short prompts, and you can reveal a hint when you want one.' : 'Swipe across neighboring letters, then lift to submit.');
+  if (!livePreview) setStatus('Swipe across neighboring letters, then lift to submit.');
 }
 window.addEventListener('resize',() => paint(replay ? solutions.get(replay) : selection));

@@ -50,24 +50,194 @@ function checkDirection() {
   for (const id of ['guess','clear','submit']) $(id).disabled=true;
 }
 
-function showTutorMove(entry, feedback = '') {
-  const extension = entry && entry.input === 'tiles' && possibleMove(entry.path,true);
-  const suggested = extension || round.tutorPlan.find(move => !round.found.has(move.word));
-  const banked = feedback || (entry ? entry.word.toUpperCase()+' counts. ' : '');
-  if (!suggested) {
-    setStatus(banked+'You found every word on this board.');
-    return;
+const skillLabels = {extend:'Extensions', reverse:'Reversals', branch:'New endings'};
+function recentSkills() {
+  const profile = {};
+  for (const kind of Object.keys(skillLabels)) {
+    const samples = (history.sessions || []).filter(s => s.timed && !s.drill && s.skills?.[kind]?.chances).slice(-8);
+    const chances = samples.reduce((sum,s) => sum+s.skills[kind].chances,0);
+    const hits = samples.reduce((sum,s) => sum+s.skills[kind].hits,0);
+    profile[kind] = {hits,chances,rate:(hits+1)/(chances+2)};
   }
-  const path=extension?.route || suggested.path;
-  round.tutorHint={path, focus:extension ? entry.path.at(-1) : path[0], word:suggested.word, revealed:false};
-  $('strategyNext').textContent='Hint';
-  $('strategyNext').hidden=false;
-  const extra = extension && suggested.word.length - entry.word.length;
-  const prompt=extension
-    ? 'Can you add '+extra+' '+(extra === 1 ? 'letter' : 'letters')+' after the last '+board[entry.path.at(-1)].toUpperCase()+'?'
-    : 'Try finding a '+suggested.word.length+'-letter word from '+tileName(path[0])+'.';
-  setStatus(banked+prompt);
+  return profile;
 }
+function trainingFocus() {
+  const profile = recentSkills();
+  return Object.keys(profile).filter(k=>profile[k].chances>=3 && profile[k].rate<.7)
+    .sort((a,b)=>profile[a].rate-profile[b].rate)[0];
+}
+function hasPracticePair(kind) {
+  if (!kind) return true;
+  const starts = new Set();
+  for (const [word,path] of solutions) {
+    if (!familiarity(word) || path.length>5) continue;
+    const reverse = [...path].reverse().map(i=>board[i]).join('');
+    if (kind==='reverse' && word!==reverse && solutions.has(reverse) && familiarity(reverse)) return true;
+    const base = path.slice(0,-1).map(i=>board[i]).join('');
+    if (kind==='extend' && solutions.has(base) && familiarity(base)) return true;
+    const start = path.slice(0,2).join(',');
+    if (kind==='branch' && path.length===3 && starts.has(start)) return true;
+    if (path.length===3) starts.add(start);
+  }
+  return false;
+}
+function relatedMoves(entry) {
+  const moves = [];
+  const reverse = [...entry.path].reverse();
+  const backwards = reverse.map(i=>board[i]).join('');
+  const start = entry.path.slice(0,2);
+  const stem = start.map(i=>board[i]).join('');
+  for (const word of solutions.keys()) {
+    if (word===entry.word || !familiarity(word) || word.length>8) continue;
+    let kind, path;
+    if (word===backwards) {
+      kind='reverse';
+      path=reverse;
+    } else if (word.startsWith(entry.word)) {
+      kind='extend';
+      path=continueFrom(word,entry.path,board,neighbors);
+      if (path && path.length>entry.path.length+2) continue;
+    } else if (word.startsWith(stem) && word.length<=5 && !entry.word.startsWith(word)) {
+      kind='branch';
+      path=continueFrom(word,start,board,neighbors);
+    }
+    if (path) moves.push({kind,word,path,base:entry.word,origin:entry.path});
+  }
+  return moves;
+}
+function recordAttempt(word, outcome) {
+  const tutor=round.tutor;
+  if (!tutor) return;
+  tutor.attempts.push({word:word.slice(0,32),outcome,path:[...selection],
+    elapsedMs:Date.now()-round.startedAt-round.pausedMs});
+  if (outcome!=='found') tutor.errors++;
+}
+function skillResult(entry) {
+  const tutor=round.tutor;
+  const hit=tutor.moves.find(m=>m.word===entry.word && m.path.join()===entry.path.join());
+  entry.assisted=tutor.assisted.has(entry.word);
+  if (hit) {
+    entry.skill=hit.kind;
+    if (!entry.assisted) tutor.skills[hit.kind].hits++;
+  }
+  const fresh=relatedMoves(entry).filter(m=>!round.found.has(m.word));
+  for (const m of fresh) {
+    if (tutor.moves.some(other=>other.word===m.word)) continue;
+    tutor.moves.push(m);
+    tutor.skills[m.kind].chances++;
+  }
+  tutor.errors=0;
+  tutor.lastFind=Date.now();
+  tutor.nextCue=tutor.lastFind+5500;
+  const shown=entry.word.toUpperCase();
+  if (!hit) return shown+'  +1';
+  const action={extend:'Extended',reverse:'Reversed',branch:'Reused the start of'};
+  return action[hit.kind]+' '+hit.base.toUpperCase()+' → '+shown+'  +1';
+}
+function nextLesson(preferred) {
+  const t=round.tutor;
+  const score=m=> (m.base===preferred?15:0)+(m.kind===t.focus?3:0)
+    + (m.kind==='reverse'?4:m.kind==='extend'?3:0)
+    + familiarity(m.word)*2 - m.path.length - (t.assisted.has(m.word)?10:0);
+  const best=t.moves.filter(m=>!round.found.has(m.word)).sort((a,b)=>score(b)-score(a))[0];
+  if (best) return best;
+  return t.starts.find(move=>!round.found.has(move.word) && !t.assisted.has(move.word))
+    || t.starts.find(move=>!round.found.has(move.word));
+}
+function lessonText(move) {
+  const base=move.base?.toUpperCase();
+  switch (move.kind) {
+    case 'reverse': return 'Read '+base+' backwards. Can you swipe it from the other end?';
+    case 'extend': return 'Try '+base+' again. What can you add at the end?';
+    case 'branch': return 'Keep '+move.origin.slice(0,2).map(i=>board[i]).join('').toUpperCase()+' from '+base+'. Change the ending.';
+    default: return 'Look for a '+move.word.length+'-letter word starting on the marked tile.';
+  }
+}
+function markLesson(move) {
+  const cue=move.kind==='branch' ? move.origin.slice(0,2) : move.origin || [move.path[0]];
+  for (const i of cue) grid.children[i].classList.add('strategy-cue');
+}
+function hideLesson() {
+  for (const tile of grid.querySelectorAll('.strategy-cue')) tile.classList.remove('strategy-cue');
+  $('resumeTutor').hidden=true;
+  $('strategyNext').hidden=true;
+}
+function resumeTutor() {
+  const t=round?.tutor;
+  if (!t || round.finished) return;
+  if (t.pauseAt!=null) {
+    const wait=Date.now()-t.pauseAt;
+    round.ends+=wait;
+    round.pausedMs+=wait;
+    t.pauseAt=null;
+    $('mode').textContent='Coaching on';
+    t.nextCue=Date.now()+8000;
+    t.errors=0;
+    setStatus('Keep playing anywhere.');
+  }
+  hideLesson();
+  if (t.reveal) paint();
+  t.reveal=null;
+}
+function offerLesson(preferred) {
+  const t=round.tutor;
+  if (!round.guided || t.pauseAt!=null || selection.length || $('guess').value || swipePointer!==null) return;
+  const move=nextLesson(preferred);
+  if (!move) return;
+  t.pauseAt=Date.now();
+  t.reveal=move;
+  t.assisted.add(move.word);
+  for (const other of t.moves) {
+    if (move.base && move.base===other.base && move.kind===other.kind) t.assisted.add(other.word);
+  }
+  round.pauses.push({attempt:move.origin || [],next:move.path[0],message:lessonText(move),
+    elapsedMs:t.pauseAt-round.startedAt-round.pausedMs});
+  $('mode').textContent='Time paused';
+  markLesson(move);
+  setStatus(lessonText(move));
+  $('strategyNext').textContent='Show path';
+  $('strategyNext').hidden=false;
+  $('resumeTutor').hidden=false;
+}
+function tutorTick() {
+  const t=round.tutor;
+  if (t && round.guided && Date.now()>=t.nextCue && round.ends-Date.now()>1500) offerLesson();
+}
+function showTutorMove(entry, feedback='') {
+  const t=round.tutor;
+  const message=feedback || (entry ? skillResult(entry) : 'Swipe any word. Lift to score.');
+  setStatus(message);
+  if (!round.guided) return;
+  if (feedback && t.errors>=2) {
+    offerLesson(entry?.word);
+    if (t.pauseAt!=null) return;
+  }
+  $('strategyNext').textContent='Hint';
+  $('strategyNext').hidden=!nextLesson();
+}
+function tutorHint() {
+  if (!round?.tutor || round.finished || !round.guided || selection.length || $('guess').value) return;
+  const t=round.tutor;
+  if (!t.reveal) return offerLesson();
+  hideLesson();
+  paint(t.reveal.path);
+  setStatus(t.reveal.word.toUpperCase()+' · Trace it, or start anywhere.');
+  $('resumeTutor').hidden=false;
+}
+function beginTutor(focus) {
+  const starts=[...solutions].filter(([word])=>familiarity(word))
+    .map(([word,path])=>({word,path,kind:'start'}));
+  const counts=new Map();
+  for (const {path} of starts) counts.set(path[0],(counts.get(path[0])||0)+1);
+  starts.sort((a,b)=>counts.get(b.path[0])-counts.get(a.path[0]) || a.path.length-b.path.length);
+  round.tutor={focus,starts,assisted:new Set(),attempts:[],errors:0,moves:[],
+    skills:Object.fromEntries(Object.keys(skillLabels).map(k=>[k,{hits:0,chances:0}]))};
+  $('resumeTutor').hidden=true;
+  $('tutorReview').hidden=true;
+  $('playSettings').open=false;
+  $('progressDetails').open=false;
+}
+
 function resetGuide() {
   clearRecoveryCue(); pausedMove=null; resumePath=[]; $('guidance').hidden=true;
   for (const tile of grid.children) tile.classList.remove('dead-end','suggested');
@@ -149,21 +319,7 @@ function foundExtensionUnaided(entries) {
 }
 
 $('strategyNext').onclick=()=>{
-  if (livePreview) {
-    const hint=round?.tutorHint;
-    if (!hint || round.finished || selection.length || $('guess').value) return;
-    if (hint.revealed) {
-      clearStrategyCue();
-      paint(hint.path);
-      setStatus(hint.word.toUpperCase()+' follows the numbered path. Try it or keep exploring.');
-    } else {
-      grid.children[hint.focus].classList.add('strategy-cue');
-      hint.revealed=true;
-      $('strategyNext').textContent='Show path';
-      setStatus('Check the tiles around the outlined '+board[hint.focus].toUpperCase()+'.');
-    }
-    return;
-  }
+  if (livePreview) return tutorHint();
   const nudge=round?.strategyNudge;
   if (!nudge || pausedMove || round.finished) return;
   clearRecoveryCue();

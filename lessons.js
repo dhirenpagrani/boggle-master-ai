@@ -60,10 +60,11 @@ function bestClue() {
   }
   return best;
 }
-function beginSecondLook() {
+function beginSecondLook(move) {
   stopSecondLook(); clear(); replay='';
   extraActive=true;
-  clue=bestClue();
+  const chosen=livePreview && move?.word;
+  clue=chosen ? null : bestClue();
   const session=sessionRecord();
   session.extraAttempts=(session.extraAttempts || 0)+1;
   saveSecondLook();
@@ -73,7 +74,18 @@ function beginSecondLook() {
   $('hint').hidden=!clue;
   $('hint').textContent='Give me a clue';
   for (const id of ['guess','submit','clear']) $(id).disabled=false;
-  if (clue) {
+  if (chosen) {
+    $('lessonPrompt').textContent=lessonText(move);
+    markLesson(move);
+    $('tutorReview').hidden=false;
+    $('tutorReview').onclick=()=>{
+      hideLesson();
+      clueLevel=1;
+      paint(move.path);
+      $('lessonPrompt').textContent='Swipe '+move.word.toUpperCase()+' from the start.';
+      $('tutorReview').hidden=true;
+    };
+  } else if (clue) {
     showClue();
   } else {
     const word=missed.find(w=>!session.extraFinds.some(found=>found.word===w));
@@ -106,6 +118,11 @@ function submitExtra(word) {
     clear();setStatus('Already found. Try another word.');return;
   }
   if (!solutions.has(word)) {clear();setStatus('Try another word using neighboring tiles.');return;}
+  if (livePreview) {
+    hideLesson();
+    $('tutorReview').hidden=true;
+    $('practice').onclick=()=>beginSecondLook();
+  }
   const path=selection.length ? [...selection] : solutions.get(word);
   const example=round.submissions.filter(e=>e.input==='tiles').map(base=>({
     base,move:classifyMove(base,word,path,board,neighbors)
