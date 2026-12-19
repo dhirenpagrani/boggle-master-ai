@@ -115,7 +115,9 @@ function recordAttempt(word, outcome) {
 function skillResult(entry) {
   const tutor=round.tutor;
   const hit=tutor.moves.find(m=>m.word===entry.word && m.path.join()===entry.path.join());
-  entry.assisted=tutor.assisted.has(entry.word);
+  const prompt=round.pauses.slice().reverse().find(p=>p.target===entry.word);
+  entry.help=prompt?.revealed?'path shown':prompt?'clue offered':tutor.assisted.has(entry.word)?'related clue':'none';
+  entry.assisted=entry.help!=='none';
   if (hit) {
     entry.skill=hit.kind;
     if (!entry.assisted) tutor.skills[hit.kind].hits++;
@@ -128,7 +130,7 @@ function skillResult(entry) {
   }
   tutor.errors=0;
   tutor.lastFind=Date.now();
-  tutor.nextCue=tutor.lastFind+5500;
+  tutor.nextCue=tutor.lastFind+(round.waitTest || 5500);
   const shown=entry.word.toUpperCase();
   if (!hit) return shown+'  +1';
   const action={extend:'Extended',reverse:'Reversed',branch:'Reused the start of'};
@@ -162,11 +164,12 @@ function hideLesson() {
   $('resumeTutor').hidden=true;
   $('strategyNext').hidden=true;
 }
-function resumeTutor() {
+function resumeTutor(reason) {
   const t=round?.tutor;
   if (!t || round.finished) return;
   if (t.pauseAt!=null) {
     const wait=Date.now()-t.pauseAt;
+    Object.assign(round.pauses.at(-1),{waitMs:wait,exit:reason==='end'?'end':reason?.target===$('resumeTutor')?'keep playing':'input'});
     round.ends+=wait;
     round.pausedMs+=wait;
     t.pauseAt=null;
@@ -179,7 +182,7 @@ function resumeTutor() {
   if (t.reveal) paint();
   t.reveal=null;
 }
-function offerLesson(preferred) {
+function offerLesson(preferred,trigger='idle') {
   const t=round.tutor;
   if (!round.guided || t.pauseAt!=null || selection.length || $('guess').value || swipePointer!==null) return;
   const move=nextLesson(preferred);
@@ -190,7 +193,7 @@ function offerLesson(preferred) {
   for (const other of t.moves) {
     if (move.base && move.base===other.base && move.kind===other.kind) t.assisted.add(other.word);
   }
-  round.pauses.push({attempt:move.origin || [],next:move.path[0],message:lessonText(move),
+  round.pauses.push({trigger,kind:move.kind,target:move.word,revealed:false,attempt:move.origin || [],next:move.path[0],message:lessonText(move),
     elapsedMs:t.pauseAt-round.startedAt-round.pausedMs});
   $('mode').textContent='Time paused';
   markLesson(move);
@@ -209,7 +212,7 @@ function showTutorMove(entry, feedback='') {
   setStatus(message);
   if (!round.guided) return;
   if (feedback && t.errors>=2) {
-    offerLesson(entry?.word);
+    offerLesson(entry?.word,'errors');
     if (t.pauseAt!=null) return;
   }
   $('strategyNext').textContent='Hint';
@@ -218,8 +221,9 @@ function showTutorMove(entry, feedback='') {
 function tutorHint() {
   if (!round?.tutor || round.finished || !round.guided || selection.length || $('guess').value) return;
   const t=round.tutor;
-  if (!t.reveal) return offerLesson();
+  if (!t.reveal) return offerLesson(undefined,'requested');
   hideLesson();
+  round.pauses.at(-1).revealed=true;
   paint(t.reveal.path);
   setStatus(t.reveal.word.toUpperCase()+' · Trace it, or start anywhere.');
   $('resumeTutor').hidden=false;

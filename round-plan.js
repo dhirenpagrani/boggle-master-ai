@@ -114,6 +114,7 @@ function openRoundPlan(){
   $('planPath').textContent='';
   if (planEntries.length) showPlanWord(0);
   showPlanList();
+  if (livePreview) setupTimeline(session);
   $('planDialog').showModal();
 }
 $('lastRound').onclick=openRoundPlan;

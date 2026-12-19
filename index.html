@@ -105,7 +105,17 @@ dialog::backdrop{background:#142a23b0}
 @media(max-height:710px){.live-playtest.playing header{display:none}.live-playtest .board-wrap{max-width:min(100%,53svh)}}
 
 .live-playtest .tile.suggested{box-shadow:inset 0 -3px #c99b44,0 0 0 2px #fff4bc}
+#lab{display:none}
+.live-playtest:not(.playing) #lab{display:block}
+#lab p,#lab label,#lab .action-row{display:block;margin:10px 0;line-height:1.45}
+#lab button{margin:3px 0;font-size:.88rem}
+#scrub{width:100%;accent-color:var(--green)}
+#timeline{background:#e2eee2;padding:10px;border-radius:12px}
+#timeline button{min-height:38px}
+#planBoard{position:relative}
+#planBoard svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 </style>
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <main>
@@ -136,6 +146,16 @@ dialog::backdrop{background:#142a23b0}
 <label>Board size <select id="size" disabled><option value="3">3 × 3</option><option value="4" selected>4 × 4</option><option value="5">5 × 5</option></select></label>
 <button id="drill" disabled>Practice a past miss</button>
 </div></details>
+<details id="lab"><summary>Game insights &amp; privacy</summary>
+<p id="stats"></p><p id="diagnosis"></p>
+<label><input type="checkbox" id="tracing"> Record swipe traces from my next round onward</label>
+<p>Optional. Keeps the last 10 rounds of touch positions within the board on this device. No screen recording or automatic uploads.</p>
+<label><input type="checkbox" id="experiment"> Test shorter vs longer waits for clues</label>
+<p>Randomly picks 5.5 or 10 seconds after a find for each coached round. You can turn this off anytime between rounds.</p>
+<p id="results"></p>
+<p>Exports include letters, attempts, timing, hints and any saved traces. Check them before sharing.</p>
+<button id="exportOne">Save last round</button> <button id="exportTen">Save last 10</button>
+<button id="purge">Erase live coach history</button><p id="saveNotice" role="status"></p></details>
 <details id="progressDetails"><summary>Progress and found words</summary><p id="progress"></p><p id="queue"></p><div id="found" aria-label="Words found"></div><h2 id="reviewTitle">Round review</h2><p id="review"></p><div id="misses"></div><button id="more" hidden>Show more words</button></details>
 </section>
 <dialog id="planDialog" aria-labelledby="planTitle">
@@ -143,6 +163,8 @@ dialog::backdrop{background:#142a23b0}
 <p id="planSummary"></p>
 <div class="grid" id="planBoard" aria-label="Replay board"></div>
 <p id="planPath" role="status"></p><button id="planNext">Next word</button>
+<section id="timeline" hidden><strong id="moment"></strong><input type="range" aria-label="Round timeline" id="scrub" min="0" value="0">
+<button id="backStep">Previous</button> <button id="advance">Next move</button></section>
 <h3>Coaching pauses</h3><p id="planPauseNote"></p><div id="planPauses"></div>
 <h3>All words in suggested order</h3><p id="planAdvice"></p>
 <label>Find a word <input id="planFilter" type="search" autocomplete="off"></label><div id="planWords"></div>
@@ -164,10 +186,11 @@ if (LIVE_COACH_PREVIEW) {
   document.getElementById('openingDemo').checked=false;
 }
 </script>
-<script src="coach.js?v=adaptive-2"></script>
-<script src="lessons.js?v=adaptive-2"></script>
-<script src="swipe-guide.js?v=adaptive-2"></script>
-<script src="round-plan.js?v=1"></script>
+<script src="coach.js?v=insights-1"></script>
+<script src="lessons.js?v=insights-1"></script>
+<script src="swipe-guide.js?v=insights-1"></script>
+<script src="round-plan.js?v=2"></script>
+<script src="insights.js?v=1"></script>
 <script>init().catch(() => setStatus('The board could not load. Try reloading this page.'));</script>
 </body>
 </html>

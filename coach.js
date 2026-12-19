@@ -206,6 +206,7 @@ let swipePointer = null;
 const grid = $('grid');
 let fingerPoint, centers;
 function swipeTile(event) {
+  if (activeTrace) tracePoint(event);
   if (pausedMove && !livePreview) return;
   const to={x:event.clientX,y:event.clientY};
   const crossings=crossedCenters(fingerPoint,to,centers);
@@ -233,6 +234,7 @@ grid.addEventListener('pointerdown', event => {
   });
   event.preventDefault();
   swipePointer = event.pointerId;
+  if (round.traces && !round.finished) beginTrace(event);
   clearTimeout(replayTimer);
   clear();
   if (extraActive && clue && clueLevel && Number(event.target.closest('.tile').dataset.index) === clue.cue.at(-1)) {
@@ -254,6 +256,7 @@ grid.addEventListener('pointermove', event => {
 grid.addEventListener('pointerup', event => {
   if (event.pointerId !== swipePointer) return;
   swipeTile(event);
+  endTrace(event.type);
   swipePointer = null;
   if (pausedMove) return;
   const practicing = extraActive;
@@ -262,6 +265,7 @@ grid.addEventListener('pointerup', event => {
 });
 function cancelSwipe(event) {
   if (event.pointerId !== swipePointer) return;
+  endTrace(event.type);
   swipePointer = null;
   if (!pausedMove) clear();
 }
@@ -301,7 +305,7 @@ function start(drill) {
   }
   const strategyCheck = !drill && !$('guided').checked;
   round = {strategyCheck, guided:$('guided').checked, pausedMs:0, target, family, skillDrill, size, duration, startedAt:Date.now(), submissions:[], ends:Date.now() + duration * 1000, found:new Set(), pauses:[], finished:false};
-  if (livePreview) beginTutor(focus);
+  if (livePreview) { beginTutor(focus); startInsights(); }
   selection = []; missed = []; visible = 0; replay = '';
   $('trace').querySelector('polyline').removeAttribute('points');
   $('score').textContent='0';
@@ -477,7 +481,7 @@ function showTutorReview() {
 }
 function finish(timed) {
   if (!round || round.finished) return;
-  if (livePreview) resumeTutor();
+  if (livePreview) { endTrace("end"); resumeTutor("end"); }
   resetGuide();
   round.finished = true;
   const now = Date.now();
@@ -495,7 +499,7 @@ function finish(timed) {
     });
   }
   history.sessions = [...(history.sessions || []), {board:[...board], startedAt:round.startedAt,
-    endedAt:now, skills:round.tutor?.skills, attempts:round.tutor?.attempts, playable:solutions.size, focus:round.tutor?.focus, guided:round.guided, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, demoWord:round.demoWord, pauses:round.pauses, extensions, strategyNudge:round.strategyNudge, strategyCheck:round.strategyCheck, strategySuccess, transferred:[...transferred]}].slice(-100);
+    endedAt:now, traces:round.traces, waitTest:round.waitTest, build:livePreview?"insights-1":undefined, activeMs:now-round.startedAt-round.pausedMs, skills:round.tutor?.skills, attempts:round.tutor?.attempts, playable:solutions.size, focus:round.tutor?.focus, guided:round.guided, family:round.family, size:round.size, duration:round.duration, timed, drill:Boolean(round.target), submissions:round.submissions, demoWord:round.demoWord, pauses:round.pauses, extensions, strategyNudge:round.strategyNudge, strategyCheck:round.strategyCheck, strategySuccess, transferred:[...transferred]}].slice(-100);
   missed = [...solutions.keys()].filter(word => word !== round.demoWord && !round.found.has(word)).sort((a,b) => priority(b)-priority(a) || a.localeCompare(b));
   for (const word of round.found) {
     if (history.words[word]) {
@@ -516,7 +520,9 @@ function finish(timed) {
       }
     }
   }
+  for (const old of history.sessions.slice(0,-10)) delete old.traces;
   try { localStorage.setItem(storageKey,JSON.stringify(history)); } catch { storageAvailable = false; }
+  if (livePreview) refreshInsights();
   refreshProgress(); controls(false); clear();
   $('reviewTitle').textContent = `${round.found.size} found · ${missed.length} missed`;
   $('review').textContent = strategySuccess
